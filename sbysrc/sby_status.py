@@ -62,6 +62,13 @@ CREATE TABLE task_trace (
     FOREIGN KEY(task) REFERENCES task(id)
 );"""
 
+def add_note(err: Exception, note: str):
+    if hasattr(err, "add_note"):
+        err.add_note(note)
+    else:
+        # Python < 3.11
+        err.args = (f"{err.args[0]}\n{note}", *err.args[1:])
+
 def transaction(method: Fn) -> Fn:
     @wraps(method)
     def wrapper(self: SbyStatusDb, *args: Any, **kwargs: Any) -> Any:
@@ -78,7 +85,7 @@ def transaction(method: Fn) -> Fn:
             if not isinstance(err, sqlite3.OperationalError):
                 raise
             if re.match(r"table \w+ has no column named \w+", err.args[0]):
-                err.add_note("SBY status database can be reset with --statusreset")
+                add_note(err, "SBY status database can be reset with --statusreset")
                 raise
         else:
             self.log_debug(f"comitted {method.__name__!r} transaction")
@@ -126,7 +133,7 @@ class SbyStatusDb:
                     raise
                 err_count += 1
                 if err_count > err_max:
-                    err.add_note(f"Failed to acquire lock after {err_count} attempts, aborting")
+                    add_note(err, f"Failed to acquire lock after {err_count} attempts, aborting")
                     raise
                 backoff = err_count / 10.0
                 self.log_debug(f"Database locked, retrying in {backoff}s")
@@ -582,36 +589,32 @@ def filter_latest_task_ids(all_tasks: dict[int, dict[str]]):
     return list(latest.values())
 
 def remove_db(path):
+    """Clear the status database, unless another connection is using it.
+
+    The file itself is kept: another process may have opened it already without
+    having accessed it so far, which we cannot detect. Deleting the file would
+    make that process fail or lose its results.
+    """
     path = Path(path)
-    lock_exts = [".sqlite-wal", ".sqlite-shm"]
-    maybe_locked = False
-    for lock_file in [path.with_suffix(ext) for ext in lock_exts]:
-        if lock_file.exists():
-            # lock file may be a false positive if it wasn't cleaned up
-            maybe_locked = True
-            break
-
-    if not maybe_locked:
-        # safe to delete
+    # do not wait: a locked database is in use and has to be kept anyway
+    con = sqlite3.connect(path, isolation_level=None, timeout=0)
+    try:
+        # With the exclusive locking mode, the lock needed to leave the WAL mode
+        # is kept until the connection is closed, so no other process can start
+        # to use the database before all tables are dropped.
+        con.execute("PRAGMA locking_mode=EXCLUSIVE")
+        con.execute("PRAGMA journal_mode=DELETE").fetchall()
+        con.execute("BEGIN EXCLUSIVE")
+        tables = con.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()
+        for table, in tables:
+            con.execute(f'DROP TABLE "{table}"')
+        con.execute("COMMIT")
+    except sqlite3.OperationalError as err:
+        if "database is locked" in err.args[0]:
+            raise FileInUseError(file=path)
+        raise
+    except sqlite3.DatabaseError:
+        # not a (valid) database, so nobody can use it
         os.remove(path)
-        return
-
-    # test database directly
-    with sqlite3.connect(path, isolation_level="EXCLUSIVE", timeout=1) as con:
-        cur = con.cursor()
-        # single result rows
-        cur.row_factory = lambda _, r: r[0]
-
-        # changing journal_mode is disallowed if there are multiple connections
-        try:
-            cur.execute("PRAGMA journal_mode=DELETE")
-        except sqlite3.OperationalError as err:
-            if "database is locked" in err.args[0]:
-                raise FileInUseError(file=path)
-            else:
-                raise
-
-        # no other connections, delete all tables
-        drop_script = cur.execute("SELECT name FROM sqlite_master WHERE type = 'table';").fetchall()
-        for table in drop_script:
-            cur.execute(f"DROP TABLE {table}")
+    finally:
+        con.close()

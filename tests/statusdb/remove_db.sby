@@ -1,0 +1,12 @@
+[options]
+mode prep
+
+[engines]
+
+[script]
+read -formal test.sv
+prep -top test
+
+[file test.sv]
+module test(input a);
+endmodule
