@@ -73,10 +73,13 @@ class SbyAutotuneConfig:
             self.wait_seconds = 0
             for part in arg.split("+"):
                 part = part.strip()
-                if part.endswith("%"):
-                    self.wait_percentage += int(part[:-1].strip())
-                else:
-                    self.wait_seconds += int(part)
+                try:
+                    if part.endswith("%"):
+                        self.wait_percentage += int(part[:-1].strip())
+                    else:
+                        self.wait_seconds += int(part)
+                except ValueError:
+                    log.error(f"{file_kind}: invalid value '{arg}' for autotune option {option}, expected seconds and/or a percentage")
         elif option == "parallel":
             self.parallel = "auto" if arg == "auto" else int_option()
         elif option == "presat":
@@ -177,10 +180,7 @@ class SbyAutotune:
         task.proc_failed = self.proc_failed
 
         self.config = None
-
-        if config_file:
-            with open(config_file) as config:
-                self.config.parse_file(task, config)
+        self.config_file = config_file
 
         self.task = task
 
@@ -202,7 +202,7 @@ class SbyAutotune:
         self.candidate_engines = set()
 
     def available(self, tool):
-        if not which(tool):
+        if not which(self.task.exe_paths.get(tool, tool)):
             return False
 
         if tool == "btorsim":
@@ -321,7 +321,7 @@ class SbyAutotune:
 
             if self.config.mode == "bmc":
                 if not self.available("pono"):
-                    self.log('disabling engine "btor btormc" as the "btormc" tool was not found')
+                    self.log('disabling engine "btor pono" as the "pono" tool was not found')
                 elif self.config.presat:
                     self.log('disabling engine "btor pono" as it does not support presat checking')
                 elif self.config.skip:
@@ -380,6 +380,12 @@ class SbyAutotune:
         self.task.handle_non_engine_options()
         self.task.setup_status_db(':memory:')
         self.config = self.task.autotune_config or SbyAutotuneConfig()
+        if self.config_file:
+            try:
+                with open(self.config_file) as config:
+                    self.config.parse_file(self.task, config)
+            except OSError as err:
+                self.task.error(f"cannot read autotune configuration file: {err}")
 
         if "expect" not in self.task.options:
             self.task.expect = ["PASS", "FAIL"]

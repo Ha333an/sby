@@ -1,0 +1,21 @@
+[options]
+mode bmc
+depth 5
+expect fail
+
+[engines]
+smtbmc boolector
+
+[autotune]
+presat on
+
+[script]
+read -formal test.sv
+prep -top test
+
+[file test.sv]
+module test(input clk, input a);
+    reg q = 0;
+    always @(posedge clk) q <= a;
+    always @* assert (!q);
+endmodule
