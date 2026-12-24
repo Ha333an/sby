@@ -33,18 +33,14 @@ def main():
         if prop_id in checked_props:
             continue
         checked_props.add(prop_id)
-        valid_status: list[None|str] = []
-        match workdir, kind:
-            case "mixed_bmc" | "mixed_assert", "ASSERT":
-                valid_status = ["FAIL"]
-            case "mixed_bmc", "COVER":
-                valid_status = [None, "UNKNOWN"]
-            case "mixed_assert", "COVER":
-                valid_status = ["PASS", None, "UNKNOWN"]
-            case "mixed_no_assert", "ASSERT":
-                valid_status = [None, "UNKNOWN"]
-            case "mixed_no_assert", "COVER":
-                valid_status = ["PASS"]
+        valid_status = {
+            ("mixed_bmc", "ASSERT"): ["FAIL"],
+            ("mixed_assert", "ASSERT"): ["FAIL"],
+            ("mixed_bmc", "COVER"): [None, "UNKNOWN"],
+            ("mixed_assert", "COVER"): ["PASS", None, "UNKNOWN"],
+            ("mixed_no_assert", "ASSERT"): [None, "UNKNOWN"],
+            ("mixed_no_assert", "COVER"): ["PASS"],
+        }.get((workdir, kind), [])
         assert status in valid_status, f"Unexpected {kind} status {status} for {prop} ({src})"
 
 

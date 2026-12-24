@@ -15,7 +15,7 @@ python3 $SBY_MAIN -f ../$SBY_FILE
 cmp local.sv ../$WORKDIR/src/local.sv
 cmp ../other_cwd.sv ../$WORKDIR/src/other_cwd.sv
 cmp ../other_cwd.sv ../$WORKDIR/src/top.sv
-python3 $SBY_MAIN --dumpfiles ../$SBY_FILE | sort > files.txt
+python3 $SBY_MAIN --dumpfiles ../$SBY_FILE | LC_ALL=C sort > files.txt
 printf "../other_cwd.sv\nlocal.sv\n" | diff - files.txt
 
 # Report missing files without printing a stack trace

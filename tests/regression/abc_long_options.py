@@ -1,6 +1,6 @@
 import sys
 
-sys.path.append(sys.argv[1])
+sys.path.insert(0, sys.argv[1])
 from sby_engine_abc import abc_getopt
 
 long = ["flag", "value="]

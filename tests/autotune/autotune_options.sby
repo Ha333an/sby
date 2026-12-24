@@ -9,7 +9,9 @@ mode bmc
 expect fail
 
 [engines]
-smtbmc boolector
+# the only solver that supports all options of this task
+a: smtbmc z3
+~a: smtbmc boolector
 
 [script]
 read -sv autotune_div.sv
