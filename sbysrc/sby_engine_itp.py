@@ -33,7 +33,7 @@
 # generated. Trace generation support is planned for a future version.
 #
 
-import os, getopt
+import os, shlex, shutil
 from sby_core import SbyProc
 
 def run(mode, task, engine_idx, engine):
@@ -45,7 +45,7 @@ def run(mode, task, engine_idx, engine):
 
     # Defaults from task options
     bound = task.opt_depth
-    skip  = task.opt_skip
+    skip  = task.opt_skip or 0
 
     # Positional args override: itp [bound] [skip]
     if len(args) > 0:
@@ -66,7 +66,7 @@ def run(mode, task, engine_idx, engine):
 
     # Locate binary and derive workdir (for minisat relative path)
     bmc_binary = task.exe_paths["itp-bmc"]
-    bmc_workdir = os.path.dirname(os.path.realpath(bmc_binary))
+    bmc_workdir = os.path.dirname(os.path.realpath(shutil.which(bmc_binary) or bmc_binary))
 
     log = task.log_prefix(f"engine_{engine_idx}")
 
@@ -84,18 +84,18 @@ def run(mode, task, engine_idx, engine):
             proc_status = "PASS"
         elif "Counterexample found" in line:
             log("Counterexample found — property UNSAFE")
+            proc_status = "FAIL"
         elif "Safe up to bound" in line:
             log(f"Bounded safety result (fixpoint not reached): {line.strip()}")
-            proc_status = "PASS"
+            # only a fixpoint is a proof for an unlimited number of steps
+            proc_status = "PASS" if mode == "bmc" else "UNKNOWN"
         return line
 
     def exit_callback(retcode):
-        nonlocal proc_status
-
-        # If output_callback already determined status (e.g. from output lines),
-        # trust that over the exit code
+        # The exit code cannot be used, as it doesn't distinguish a
+        # counterexample from a failure of the solver
         if proc_status is None:
-            proc_status = "PASS" if retcode == 0 else "FAIL"
+            task.error(f"engine_{engine_idx}: Could not determine engine status.")
 
         task.update_status(proc_status)
         task.summary.set_engine_status(engine_idx, proc_status)
@@ -105,7 +105,7 @@ def run(mode, task, engine_idx, engine):
         task,
         f"engine_{engine_idx}",
         task.model("aig"),
-        f"BMC_WORKDIR={bmc_workdir} {bmc_binary} {bound} {aig_src} {skip}",
+        f"BMC_WORKDIR={shlex.quote(bmc_workdir)} {bmc_binary} {bound} {shlex.quote(aig_src)} {skip}",
         logfile=open(f"{task.workdir}/engine_{engine_idx}/logfile.txt", "w"),
     )
 

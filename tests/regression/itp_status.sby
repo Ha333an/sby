@@ -1,0 +1,29 @@
+[tasks]
+bounded_prove
+bounded_bmc
+fixpoint
+cex
+crash
+
+[options]
+bounded_bmc: mode bmc
+~bounded_bmc: mode prove
+bounded_prove: expect unknown
+bounded_bmc: expect pass
+fixpoint: expect pass
+cex: expect fail
+crash: expect error
+
+[engines]
+itp
+
+[script]
+read -formal test.sv
+prep -top test
+
+[file test.sv]
+module test(input clk, input a);
+    reg q = 0;
+    always @(posedge clk) q <= a;
+    always @* assert (!q);
+endmodule
