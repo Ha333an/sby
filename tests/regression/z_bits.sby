@@ -1,0 +1,32 @@
+[tasks]
+btormc
+btormc_cover cover
+smtbmc
+smtbmc_cover cover
+abc_bmc3
+
+[options]
+~cover: mode bmc
+~cover: expect fail
+cover: mode cover
+depth 4
+
+[engines]
+btormc: btor btormc
+btormc_cover: btor btormc
+smtbmc: smtbmc
+smtbmc_cover: smtbmc
+abc_bmc3: abc bmc3
+
+[script]
+read -formal test.sv
+prep -top test
+
+[file test.sv]
+module test(input clk, input [3:0] a);
+    // Comparing with a z bit has an undefined result. Make sure that all
+    // engines handle it like that and don't use a fixed value for it.
+    wire match = a == 4'b1??0;
+    always @(posedge clk) cover (match && a[1]);
+    always @(posedge clk) assert (!match || !a[1]);
+endmodule

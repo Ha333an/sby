@@ -1133,6 +1133,7 @@ class SbyTask(SbyConfig):
                         print("chformal -cover -remove", file=f)
                     print("opt_clean", file=f)
                     print("check", file=f)  # can't detect undriven wires past this point
+                    print("setundef -undef", file=f)  # turn z into x, as -anyseq ignores z
                     print("setundef -undriven -anyseq", file=f)
                     print("opt -fast", file=f)
                     if self.opt_witrename:
