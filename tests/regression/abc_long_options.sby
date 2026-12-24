@@ -1,0 +1,21 @@
+[tasks]
+valid
+invalid
+
+[options]
+mode prove
+
+[engines]
+valid: abc --keep-going pdr
+invalid: abc --keep-going=1 pdr
+
+[script]
+read -formal test.sv
+prep -top test
+
+[file test.sv]
+module test(input clk);
+    reg a = 0;
+    always @(posedge clk) a <= a;
+    always @(posedge clk) assert (!a);
+endmodule

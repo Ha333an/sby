@@ -39,13 +39,12 @@ def abc_getopt(args, long):
             output.extend(args[pos:])
             break
         elif arg.startswith('--'):
-            if '=' in arg:
-                prefix, param = arg.split('=', 1)
-                if prefix + "=" in long:
-                    parsed.append(prefix, param)
+            prefix, has_param, param = arg.partition('=')
+            if has_param and prefix[2:] + "=" in long:
+                parsed.append((prefix, param))
             elif arg[2:] in long:
                 parsed.append((arg, ''))
-            elif arg[2:] + "=" in long:
+            elif arg[2:] + "=" in long and pos < len(args):
                 parsed.append((arg, args[pos]))
                 pos += 1
             else:
