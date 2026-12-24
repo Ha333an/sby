@@ -172,6 +172,10 @@ def early_log(workdir, msg):
     early_logmsgs.append(dress_message(workdir, msg))
     click.echo(early_logmsgs[-1])
 
+def starts_with_drive(line):
+    # `C:/` is only a drive on Windows, elsewhere this is an absolute path for the tag `C`
+    return re.match(r"[a-zA-Z]:[\\/]" if os.name == "nt" else r"[a-zA-Z]:\\", line) is not None
+
 def read_sbyconfig(sbydata, taskname):
     cfgdata = list()
     tasklist = list()
@@ -225,7 +229,9 @@ def read_sbyconfig(sbydata, taskname):
             task_skip_line = False
 
             for t in task_tags_all:
-                if line.startswith(t+":"):
+                if starts_with_drive(line):
+                    break
+                elif line.startswith(t+":"):
                     line = line[len(t)+1:].lstrip()
                     match = t in task_tags_active
                 elif line.startswith("~"+t+":"):

@@ -1,0 +1,20 @@
+[tasks]
+C
+other
+
+[options]
+mode prep
+C: depth 10
+
+[script]
+C:read -define TASK_C
+other: read -define TASK_OTHER
+
+[files]
+C:\src\first.sv
+C: C:\src\second.sv
+other: C:\src\third.sv
+C:
+d.sv C:\src\fourth.sv
+C:\src\fifth.sv
+--
