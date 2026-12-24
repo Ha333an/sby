@@ -568,7 +568,12 @@ if sequential:
 
         if autotune:
             from sby_autotune import SbyAutotune
-            SbyAutotune(task, autotune_config).run()
+            try:
+                SbyAutotune(task, autotune_config).run()
+            except SbyAbort:
+                # the error has already been logged
+                if throw_err:
+                    raise
         elif setupmode:
             task.exit_callback()
         else:
