@@ -1,0 +1,70 @@
+[tasks]
+btormc
+smtbmc
+smtbmc_fst
+abc_bmc3
+btormc_fail fail
+smtbmc_fail fail
+abc_bmc3_fail fail
+btormc_partial partial fail
+smtbmc_partial partial fail
+abc_bmc3_partial partial fail
+
+[options]
+mode bmc
+depth 4
+fail: expect fail
+smtbmc_fst: fst on
+
+[engines]
+btormc: btor btormc
+btormc_fail: btor btormc
+btormc_partial: btor btormc
+smtbmc: smtbmc
+smtbmc_fst: smtbmc
+smtbmc_fail: smtbmc
+smtbmc_partial: smtbmc
+abc_bmc3: abc bmc3
+abc_bmc3_fail: abc bmc3
+abc_bmc3_partial: abc bmc3
+
+[script]
+fail: read -define FAIL
+partial: read -define PARTIAL
+read -formal test.sv
+prep -top test
+
+[file test.sv]
+module buffer(input oe, input d, inout io);
+    assign io = oe ? d : 1'bz;
+endmodule
+
+module test(input clk, input oe, input d, inout tristate, inout driven, inout undriven, inout [1:0] partial,
+            output tristate_in, output undriven_in);
+
+`ifndef PARTIAL
+    buffer buffer (.oe(oe), .d(d), .io(tristate));
+`else
+    // Only one bit is driven by the design
+    assign partial[0] = d;
+    assign tristate = oe ? d : 1'bz;
+    always @(posedge clk) assert (partial[0] == d);
+`endif
+
+    assign driven = d;
+    assign tristate_in = tristate;
+    assign undriven_in = undriven;
+
+    always @(posedge clk) begin
+        assert (driven == d);
+        assert (!oe || tristate == d);
+`ifdef FAIL
+        // A port that isn't driven by the design can have any value
+`ifndef PARTIAL
+        assert (oe || !tristate || undriven);
+`else
+        assert (!partial[1]);
+`endif
+`endif
+    end
+endmodule

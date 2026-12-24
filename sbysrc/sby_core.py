@@ -1134,6 +1134,10 @@ class SbyTask(SbyConfig):
                     print("opt_clean", file=f)
                     print("check", file=f)  # can't detect undriven wires past this point
                     print("setundef -undef", file=f)  # turn z into x, as -anyseq ignores z
+                    # inout ports are either driven by the design or by its environment. Those that
+                    # can't become an input are made an output, the undriven bits are handled below.
+                    print("deminout", file=f)
+                    print("delete -input A:top/i:* A:top/o:* %i", file=f)
                     print("setundef -undriven -anyseq", file=f)
                     print("opt -fast", file=f)
                     if self.opt_witrename:
