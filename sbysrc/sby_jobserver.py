@@ -18,8 +18,8 @@
 
 import atexit
 import os
+import re
 import select
-import shlex
 import subprocess
 import sys
 import weakref
@@ -46,7 +46,8 @@ def process_jobserver_environment():
 
     inherited_jobserver_auth_present = False
 
-    for flag in shlex.split(os.environ.get("MAKEFLAGS", "")):
+    # Make adds variable definitions after "--", where quotes are not escaped
+    for flag in re.split(r"(?:^|\s)--(?:\s|$)", os.environ.get("MAKEFLAGS", ""))[0].split():
         if flag.startswith("-j"):
             if flag == "-j":
                 inherited_jobcount = 0

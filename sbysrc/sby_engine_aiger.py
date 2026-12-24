@@ -21,7 +21,7 @@ from sby_core import SbyProc
 from sby_sim import sim_witness_trace
 
 def run(mode, task, engine_idx, engine):
-    opts, solver_args = getopt.getopt(engine[1:], "", [])
+    opts, solver_args = task.parse_engine_options(engine[1:], [])
 
     if len(solver_args) == 0:
         task.error("Missing solver command.")

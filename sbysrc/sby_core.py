@@ -16,7 +16,7 @@
 # OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 #
 
-import os, re, sys, shlex, signal, platform, click
+import os, re, sys, getopt, shlex, signal, platform, click
 import time
 if os.name == "posix":
     import resource, fcntl
@@ -991,6 +991,12 @@ class SbyTask(SbyConfig):
         engines = self.engines.get(None, []) + self.engines.get(self.opt_mode, [])
         return list(enumerate(engines))
 
+    def parse_engine_options(self, args, long_options):
+        try:
+            return getopt.getopt(args, "", long_options)
+        except getopt.GetoptError as err:
+            self.error(f"Invalid engine options '{' '.join(args)}': {err}")
+
     def check_timeout(self):
         if self.opt_timeout is not None:
             total_clock_time = int(monotonic() - self.start_clock_time)
@@ -1382,7 +1388,8 @@ class SbyTask(SbyConfig):
             return
 
         if new_status == "PASS":
-            assert self.status != "FAIL"
+            if self.status == "FAIL":
+                self.error("Conflicting engine results: PASS after another engine returned FAIL.")
             self.status = "PASS"
             if self.opt_mode in ("bmc", "prove") and self.design:
                 data = {"source": "task_status"}
@@ -1391,7 +1398,8 @@ class SbyTask(SbyConfig):
                 self.pass_unknown_asserts(data)
 
         elif new_status == "FAIL":
-            assert self.status != "PASS"
+            if self.status == "PASS":
+                self.error("Conflicting engine results: FAIL after another engine returned PASS.")
             self.status = "FAIL"
 
         elif new_status == "ERROR":
@@ -1416,7 +1424,7 @@ class SbyTask(SbyConfig):
 
         self.expect = ["PASS"]
         if "expect" in self.options:
-            self.expect = self.options["expect"].upper().split(",")
+            self.expect = [s.strip() for s in self.options["expect"].upper().split(",")]
             self.used_options.add("expect")
 
         for s in self.expect:
@@ -1425,6 +1433,8 @@ class SbyTask(SbyConfig):
 
         if self.opt_mode != "live":
             self.handle_int_option("depth", 20)
+            if self.opt_depth < 1:
+                self.error(f"depth option must be at least 1, but is {self.opt_depth}")
 
         self.handle_bool_option("multiclock", False)
         self.handle_bool_option("wait", False)
@@ -1444,6 +1454,12 @@ class SbyTask(SbyConfig):
 
         self.handle_str_option("smtc", None)
         self.handle_int_option("skip", None)
+        if self.opt_skip is not None:
+            if self.opt_skip < 0:
+                self.error(f"skip option must not be negative, but is {self.opt_skip}")
+            # nothing would be checked, so the result would always be PASS
+            if self.opt_mode != "live" and self.opt_skip >= self.opt_depth:
+                self.error(f"skip option ({self.opt_skip}) must be less than depth ({self.opt_depth})")
         self.handle_str_option("tbtop", None)
 
         if self.opt_mode != "live":

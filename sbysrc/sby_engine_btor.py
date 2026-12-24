@@ -26,7 +26,7 @@ def run(mode, task, engine_idx, engine):
     nomem_opt = False
     syn_opt = False
 
-    opts, solver_args = getopt.getopt(engine[1:], "", ["nomem", "syn", "seed="])
+    opts, solver_args = task.parse_engine_options(engine[1:], ["nomem", "syn", "seed="])
 
     if len(solver_args) == 0:
         task.error("Missing solver command.")

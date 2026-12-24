@@ -36,7 +36,7 @@ def run(mode, task, engine_idx, engine):
     random_seed = None
     task.precise_prop_status = True
 
-    opts, args = getopt.getopt(engine[1:], "", ["nomem", "syn", "stbv", "stdt", "presat",
+    opts, args = task.parse_engine_options(engine[1:], ["nomem", "syn", "stbv", "stdt", "presat",
             "nopresat", "unroll", "nounroll", "dumpsmt2", "progress", "basecase", "induction", "keep-going", "seed="])
 
     for o, a in opts:

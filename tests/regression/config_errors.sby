@@ -1,0 +1,40 @@
+[tasks]
+depth_zero
+depth_negative
+skip_all
+smtbmc_option other_engine
+btor_option other_engine
+aiger_option prove other_engine
+expect_spaces
+makeflags
+conflict prove other_engine
+
+[options]
+prove: mode prove
+~prove: mode bmc
+conflict: wait on
+depth_zero: depth 0
+depth_negative: depth -3
+skip_all: depth 5
+skip_all: skip 5
+expect_spaces: expect timeout , fail
+makeflags: expect fail
+
+[engines]
+smtbmc_option: smtbmc --unknown boolector
+btor_option: btor --unknown btormc
+aiger_option: aiger --unknown suprove
+conflict: itp
+conflict: abc pdr
+~other_engine: smtbmc boolector
+
+[script]
+read -formal test.sv
+prep -top test
+
+[file test.sv]
+module test(input clk, input a);
+    reg q = 0;
+    always @(posedge clk) q <= a;
+    always @* assert (!q);
+endmodule
