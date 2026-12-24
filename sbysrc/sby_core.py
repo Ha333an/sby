@@ -1270,6 +1270,9 @@ class SbyTask(SbyConfig):
                 print("setundef -undriven -anyseq", file=f)
                 print("setattr -unset keep", file=f)
                 print("delete -output", file=f)
+                # techmap would use x for the out of range bits of a $shiftx, which cannot be
+                # represented in AIGER, use zero instead to match the smt2 and btor models
+                print("chtype -map $shiftx $shift", file=f)
                 print("opt -full", file=f)
                 print("techmap", file=f)
                 print("opt -fast", file=f)

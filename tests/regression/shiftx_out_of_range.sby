@@ -1,0 +1,58 @@
+[tasks]
+abc_bmc3 abc bmc
+abc_pdr abc prove
+abc_sim3 abc bmc
+btormc bmc
+btormc_syn bmc
+smtbmc bmc
+smtbmc_syn bmc
+abc_bmc3_pass bmc pass
+smtbmc_pass bmc pass
+btormc_pass bmc pass
+
+[options]
+bmc: mode bmc
+prove: mode prove
+depth 4
+~pass: expect fail
+
+[engines]
+abc_bmc3: abc bmc3
+abc_bmc3_pass: abc bmc3
+abc_pdr: abc pdr
+abc_sim3: abc sim3
+btormc: btor btormc
+btormc_syn: btor --syn btormc
+btormc_pass: btor btormc
+smtbmc: smtbmc
+smtbmc_syn: smtbmc --syn
+smtbmc_pass: smtbmc
+
+[script]
+pass: read -define IN_RANGE
+read -formal test.sv
+prep -top test
+
+[file test.sv]
+module test(input clk, input [2:0] idx, input [5:0] bits, input [7:0] data);
+    reg bit_q = 0;
+    reg [3:0] slice_q = 0;
+
+    always @(posedge clk) begin
+        bit_q <= bits[idx];
+        slice_q <= data[idx +: 4];
+    end
+
+`ifdef IN_RANGE
+    always @* assume (idx <= 4);
+    reg [7:0] data_q = 0;
+    reg [2:0] idx_q = 0;
+    always @(posedge clk) begin
+        data_q <= data;
+        idx_q <= idx;
+    end
+    always @* assert (slice_q[0] == data_q[idx_q]);
+`else
+    always @* assert (slice_q != 4'hf || !bit_q);
+`endif
+endmodule
