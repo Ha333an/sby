@@ -28,6 +28,11 @@ import time, platform, click
 release_version = 'unknown SBY version'
 ##yosys-release-version##
 
+# names and messages can contain characters that the terminal can't represent
+for stream in (sys.stdout, sys.stderr):
+    if hasattr(stream, "reconfigure"):
+        stream.reconfigure(errors="backslashreplace")
+
 process_jobserver_environment()  # needs to be called early
 
 parser = parser_func(release_version)
@@ -308,7 +313,7 @@ def read_sbyconfig(sbydata, taskname):
                                 if re.fullmatch(tagname, t):
                                     task_tags_active.add(t)
 
-        elif line == "[tasks]":
+        elif line.rstrip() == "[tasks]":
             if taskname is None:
                 cfgdata.append(line)
             tasks_section = True
@@ -335,7 +340,7 @@ sbydir = os.path.dirname(sbyfile) if sbyfile is not None else None
 sbydata = list()
 if sbyfile is None:
     print("Reading .sby configuration from stdin:")
-with (open(sbyfile, "r") if sbyfile is not None else sys.stdin) as f:
+with (open(sbyfile, "r", errors="surrogateescape") if sbyfile is not None else sys.stdin) as f:
     for line in f:
         sbydata.append(line)
 
@@ -346,7 +351,7 @@ if dump_cfg:
     sys.exit(0)
 
 if dump_files:
-    file_set = set()
+    file_set = dict()  # keeps the order
 
     def find_files(taskname):
         sbyconfig, _, _, _ = read_sbyconfig(sbydata, taskname)
@@ -367,13 +372,13 @@ if dump_files:
             if line == "" or line.startswith("#"):
                 continue
             filename = line.split()[-1]
-            file_set.add(process_filename(filename, sbydir))
+            file_set[process_filename(filename, sbydir)] = True
 
-    if len(tasknames):
-        for taskname in tasknames:
-            find_files(taskname)
-    else:
-        find_files(None)
+    if len(tasknames) == 0:
+        _, tasknames, _, _ = read_sbyconfig(sbydata, None)
+
+    for taskname in tasknames or [None]:
+        find_files(taskname)
     print("\n".join(str(f) for f in file_set))
     sys.exit(0)
 
@@ -526,7 +531,7 @@ def start_task(taskloop, taskname):
         task.logfile.close()
 
         if not my_opt_tmpdir and not setupmode and not autotune:
-            with open("{}/{}.xml".format(task.workdir, junit_filename), "w") as f:
+            with open("{}/{}.xml".format(task.workdir, junit_filename), "w", encoding="utf-8", errors="replace") as f:
                 task.print_junit_result(f, junit_ts_name, junit_tc_name, junit_format_strict=False)
 
             with open(f"{task.workdir}/status", "w") as f:

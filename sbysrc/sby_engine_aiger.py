@@ -101,7 +101,7 @@ def run(mode, task, engine_idx, engine):
         task,
         f"engine_{engine_idx}",
         task.model(f"aig{model_variant}"),
-        f"cd {task.workdir}; {solver_cmd} model/design_aiger{model_variant}.aig",
+        f"cd {task.quoted_workdir}; {solver_cmd} model/design_aiger{model_variant}.aig",
         logfile=open(f"{task.workdir}/engine_{engine_idx}/logfile.txt", "w")
     )
     if solver_args[0] not in ["avy", "rIC3"]:
@@ -195,7 +195,7 @@ def aigsmt_trace_callback(task, engine_idx, proc_status, *, run_aigsmt, smtbmc_v
 
     witness_proc = SbyProc(
         task, f"engine_{engine_idx}", [],
-        f"cd {task.workdir}; {task.exe_paths['witness']} aiw2yw engine_{engine_idx}/{name}.aiw model/design_aiger.ywa engine_{engine_idx}/{name}{aiw2yw_suffix}.yw",
+        f"cd {task.quoted_workdir}; {task.exe_paths['witness']} aiw2yw engine_{engine_idx}/{name}.aiw model/design_aiger.ywa engine_{engine_idx}/{name}{aiw2yw_suffix}.yw",
     )
     witness_proc.checkretcode = True
     final_proc = witness_proc
@@ -214,7 +214,7 @@ def aigsmt_trace_callback(task, engine_idx, proc_status, *, run_aigsmt, smtbmc_v
             task,
             f"engine_{engine_idx}",
             [*task.model("smt2"), witness_proc],
-            f"cd {task.workdir}; {task.exe_paths['smtbmc']} {' '.join(smtbmc_opts)} --yw engine_{engine_idx}/{name}{aiw2yw_suffix}.yw model/design_smt2.smt2",
+            f"cd {task.quoted_workdir}; {task.exe_paths['smtbmc']} {' '.join(smtbmc_opts)} --yw engine_{engine_idx}/{name}{aiw2yw_suffix}.yw model/design_smt2.smt2",
             logfile=open(f"{task.workdir}/engine_{engine_idx}/logfile2.txt", "w"),
         )
 

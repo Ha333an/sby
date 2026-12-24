@@ -1,0 +1,44 @@
+[tasks]
+early_timeout
+bad_int
+step0
+xml_names
+encoding
+bad_option
+
+[options]
+mode bmc
+early_timeout: timeout 1
+early_timeout: expect timeout
+bad_int: depth abc
+bad_option: café 1
+step0: expect fail
+xml_names: expect fail
+
+[engines]
+smtbmc boolector
+
+[script]
+early_timeout: exec -- sleep 4
+encoding: log -stderr café
+encoding: read -define NO_FAIL
+early_timeout: read -define NO_FAIL
+read -formal test.sv
+prep -top test
+encoding: log -stderr -n last line
+
+[file latin1.txt]
+café
+
+[file test.sv]
+module sub(input a);
+    always @* assert (a);
+endmodule
+
+module test(input a);
+`ifndef NO_FAIL
+    sub \u<0>&"x (a);
+`else
+    always @* assert (a == a);
+`endif
+endmodule

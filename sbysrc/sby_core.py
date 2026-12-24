@@ -16,7 +16,7 @@
 # OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 #
 
-import os, re, sys, signal, platform, click
+import os, re, sys, shlex, signal, platform, click
 import time
 if os.name == "posix":
     import resource, fcntl
@@ -62,6 +62,11 @@ def dress_message(workdir, logmessage):
         logmessage
     ])
 
+def xml_escape(text):
+    # control characters are not allowed in XML, not even when escaped
+    text = re.sub("[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]", "\ufffd", text)
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+
 class SbyProc:
     def __init__(self, task, info, deps, cmdline, logfile=None, logstderr=True, silent=False):
         self.running = False
@@ -94,7 +99,7 @@ class SbyProc:
         self.logfile = logfile
         self.noprintregex = None
         self.notify = []
-        self.linebuffer = ""
+        self.linebuffer = b""
         self.preserve_whitespace = False
         self.logstderr = logstderr
         self.silent = silent
@@ -249,7 +254,7 @@ class SbyProc:
 
         if self.p.poll() is not None:
             # The process might have written something since the last time we checked
-            self.read_output()
+            self.read_output(final=True)
 
             if self.job_lease:
                 self.job_lease.done()
@@ -296,19 +301,21 @@ class SbyProc:
                 next_proc.poll()
             return
 
-    def read_output(self):
+    def read_output(self, final=False):
         while True:
-            outs = self.p.stdout.readline().decode("utf-8")
-            if len(outs) == 0: break
-            if outs[-1] != '\n':
+            outs = self.p.stdout.readline()
+            if not outs.endswith(b"\n"):
+                # incomplete line, wait for the rest unless there is none
                 self.linebuffer += outs
-                break
-            outs = self.linebuffer + outs
+                if not final or not self.linebuffer:
+                    break
+                outs = b""
+            outs = (self.linebuffer + outs).decode("utf-8", errors="backslashreplace")
             if self.preserve_whitespace:
                 outs = outs.rstrip("\r\n")
             else:
                 outs = outs.strip()
-            self.linebuffer = ""
+            self.linebuffer = b""
             self.handle_output(outs)
 
 
@@ -741,9 +748,8 @@ class SbySummary:
 
         engine = self.engine_summary(event.engine_idx)
 
-        if update_status:
-            status_metadata = dict(source="summary_event", engine=engine.engine)
-        if event.step:
+        status_metadata = dict(source="summary_event", engine=engine.engine)
+        if event.step is not None:
             status_metadata["step"] = event.step
 
         add_trace = False
@@ -878,7 +884,7 @@ class SbySummary:
 
                         event = same_events[0]
                         # uniquify steps and ignore events with missing steps
-                        steps = sorted(set(e.step for e in same_events if e.step))
+                        steps = sorted(set(e.step for e in same_events if e.step is not None))
                         if short and len(steps) > step_limit:
                             excess = len(steps) - step_limit
                             steps = [str(step) for step in steps[:step_limit]]
@@ -925,6 +931,7 @@ class SbyTask(SbyConfig):
         self.used_options = set()
         self.models = dict()
         self.workdir = workdir
+        self.quoted_workdir = shlex.quote(str(workdir))
         self.reusedir = reusedir
         self.srcdir = srcdir
         self.status_cancels = status_cancels
@@ -969,14 +976,14 @@ class SbyTask(SbyConfig):
 
         self.summary = SbySummary(self)
 
-        self.logfile = logfile or open(f"{workdir}/logfile.txt", "a")
+        self.logfile = logfile or open(f"{workdir}/logfile.txt", "a", errors="backslashreplace")
         self.log_targets = [sys.stdout, self.logfile]
 
         for line in early_logs:
             click.echo(line, file=self.logfile)
 
         if not reusedir:
-            with open(f"{workdir}/config.sby", "w") as f:
+            with open(f"{workdir}/config.sby", "w", errors="surrogateescape") as f:
                 for line in sbyconfig:
                     click.echo(line, file=f)
 
@@ -1037,7 +1044,7 @@ class SbyTask(SbyConfig):
         else:
             self.retcode = 0
         self.terminate()
-        with open(f"{self.workdir}/{self.status}", "w") as f:
+        with open(f"{self.workdir}/{self.status}", "w", errors="backslashreplace") as f:
             click.echo(f"ERROR: {logmessage}", file=f)
         raise SbyAbort(logmessage)
 
@@ -1056,7 +1063,7 @@ class SbyTask(SbyConfig):
             self.log(f"Writing '{dstfile.absolute()}'.")
             dstfile.parent.mkdir(parents=True, exist_ok=True)
 
-            with open(dstfile, "w") as f:
+            with open(dstfile, "w", errors="surrogateescape") as f:
                 for line in lines:
                     f.write(line)
 
@@ -1095,7 +1102,10 @@ class SbyTask(SbyConfig):
 
     def handle_int_option(self, option_name, default_value):
         if option_name in self.options:
-            self.__dict__["opt_" + option_name] = int(self.options[option_name])
+            try:
+                self.__dict__["opt_" + option_name] = int(self.options[option_name])
+            except ValueError:
+                self.error(f"Invalid value '{self.options[option_name]}' for integer option {option_name}.")
             self.used_options.add(option_name)
         else:
             self.__dict__["opt_" + option_name] = default_value
@@ -1157,14 +1167,14 @@ class SbyTask(SbyConfig):
                 self,
                 model_name,
                 self.model("base"),
-                "cd {}/model; {} -ql design_{s}.log design_{s}.ys".format(self.workdir, self.exe_paths["yosys"], s=model_name)
+                "cd {}/model; {} -ql design_{s}.log design_{s}.ys".format(self.quoted_workdir, self.exe_paths["yosys"], s=model_name)
             )
             proc.checkretcode = True
 
             return [proc]
 
         if model_name == "base":
-            with open(modeldir / "design.ys", "w") as f:
+            with open(modeldir / "design.ys", "w", errors="surrogateescape") as f:
                 print(f"# running in {self.workdir}/src/", file=f)
                 for cmd in self.script:
                     print(cmd, file=f)
@@ -1180,13 +1190,13 @@ class SbyTask(SbyConfig):
                 self,
                 model_name,
                 [],
-                "cd {}/src; {} -ql ../model/design.log ../model/design.ys".format(self.workdir, self.exe_paths["yosys"])
+                "cd {}/src; {} -ql ../model/design.log ../model/design.ys".format(self.quoted_workdir, self.exe_paths["yosys"])
             )
             proc.checkretcode = True
 
             def instance_hierarchy_callback(retcode):
                 if self.design == None:
-                    with open(modeldir / "design.json") as f:
+                    with open(modeldir / "design.json", errors="replace") as f:
                         self.design = design_hierarchy(f)
                         self.status_db.create_task_properties([
                             prop for prop in self.design.properties_by_path.values()
@@ -1229,7 +1239,7 @@ class SbyTask(SbyConfig):
                 self,
                 model_name,
                 self.model("prep"),
-                "cd {}/model; {} -ql design_{s}.log design_{s}.ys".format(self.workdir, self.exe_paths["yosys"], s=model_name)
+                "cd {}/model; {} -ql design_{s}.log design_{s}.ys".format(self.quoted_workdir, self.exe_paths["yosys"], s=model_name)
             )
             proc.checkretcode = True
 
@@ -1265,7 +1275,7 @@ class SbyTask(SbyConfig):
                 self,
                 model_name,
                 self.model("prep"),
-                "cd {}/model; {} -ql design_{s}.log design_{s}.ys".format(self.workdir, self.exe_paths["yosys"], s=model_name)
+                "cd {}/model; {} -ql design_{s}.log design_{s}.ys".format(self.quoted_workdir, self.exe_paths["yosys"], s=model_name)
             )
             proc.checkretcode = True
 
@@ -1302,7 +1312,7 @@ class SbyTask(SbyConfig):
                 self,
                 "aig",
                 self.model("prep"),
-                f"""cd {modeldir}; {self.exe_paths["yosys"]} -ql design_aiger.log design_aiger.ys"""
+                f"""cd {self.quoted_workdir}/model; {self.exe_paths["yosys"]} -ql design_aiger.log design_aiger.ys"""
             )
             proc.checkretcode = True
 
@@ -1313,7 +1323,7 @@ class SbyTask(SbyConfig):
                 self,
                 model_name,
                 self.model("aig"),
-                f"""cd {modeldir}; {self.exe_paths["abc"]} -c 'read_aiger design_aiger.aig; fold{" -s" if self.opt_aigfolds else ""}; strash; write_aiger design_aiger_fold.aig'""",
+                f"""cd {self.quoted_workdir}/model; {self.exe_paths["abc"]} -c 'read_aiger design_aiger.aig; fold{" -s" if self.opt_aigfolds else ""}; strash; write_aiger design_aiger_fold.aig'""",
                 logfile=open(f"{modeldir}/design_aiger_fold.log", "w")
             )
             proc.checkretcode = True
@@ -1347,6 +1357,9 @@ class SbyTask(SbyConfig):
         self.terminate()
 
     def update_unknown_props(self, data):
+        if self.design is None:
+            # the properties are not known yet
+            return
         for prop in self.design.hierarchy:
             if prop.status != "UNKNOWN":
                 continue
@@ -1373,7 +1386,7 @@ class SbyTask(SbyConfig):
             self.status = "PASS"
             if self.opt_mode in ("bmc", "prove") and self.design:
                 data = {"source": "task_status"}
-                if step:
+                if step is not None:
                     data["step"] = step
                 self.pass_unknown_asserts(data)
 
@@ -1391,7 +1404,7 @@ class SbyTask(SbyConfig):
             assert 0
 
     def handle_non_engine_options(self):
-        with open(f"{self.workdir}/config.sby", "r") as f:
+        with open(f"{self.workdir}/config.sby", "r", errors="surrogateescape") as f:
             self.parse_config(f)
 
         self.handle_str_option("mode", None)
@@ -1563,11 +1576,14 @@ class SbyTask(SbyConfig):
             if self.status == "CANCELLED": self.retcode = 32
 
     def write_summary_file(self):
-        with open(f"{self.workdir}/{self.status}", "w") as f:
+        with open(f"{self.workdir}/{self.status}", "w", errors="backslashreplace") as f:
             for line in self.summary.summarize(short=False):
                 click.echo(line, file=f)
 
     def print_junit_result(self, f, junit_ts_name, junit_tc_name, junit_format_strict=False):
+        # escape everything that comes from the design or the environment
+        junit_ts_name = xml_escape(junit_ts_name)
+        junit_tc_name = xml_escape(junit_tc_name)
         junit_time = strftime('%Y-%m-%dT%H:%M:%S')
         if not self.design:
             self.precise_prop_status = False
@@ -1597,7 +1613,7 @@ class SbyTask(SbyConfig):
             junit_skipped = 0
         print(f'<?xml version="1.0" encoding="UTF-8"?>', file=f)
         print(f'<testsuites>', file=f)
-        print(f'<testsuite timestamp="{junit_time}" hostname="{platform.node()}" package="{junit_ts_name}" id="0" name="{junit_tc_name}" tests="{junit_tests}" errors="{junit_errors}" failures="{junit_failures}" time="{self.total_time}" skipped="{junit_skipped}">', file=f)
+        print(f'<testsuite timestamp="{junit_time}" hostname="{xml_escape(platform.node())}" package="{junit_ts_name}" id="0" name="{junit_tc_name}" tests="{junit_tests}" errors="{junit_errors}" failures="{junit_failures}" time="{self.total_time}" skipped="{junit_skipped}">', file=f)
         print(f'<properties>', file=f)
         print(f'<property name="os" value="{platform.system()}"/>', file=f)
         print(f'<property name="expect" value="{", ".join(self.expect)}"/>', file=f)
@@ -1619,20 +1635,21 @@ class SbyTask(SbyConfig):
                 if junit_format_strict:
                     detail_attrs = ''
                 else:
-                    detail_attrs = f' type="{check.type}" location="{check.location}" id="{check.name}"'
+                    detail_attrs = f' type="{check.type}" location="{xml_escape(check.location)}" id="{xml_escape(check.name)}"'
                     if check.tracefile:
-                        detail_attrs += f' tracefile="{check.tracefile}"'
+                        detail_attrs += f' tracefile="{xml_escape(check.tracefile)}"'
                 if check.location:
                     junit_prop_name = f"Property {check.type} in {check.hierarchy} at {check.location}"
                 else:
                     junit_prop_name = f"Property {check.type} {check.name} in {check.hierarchy}"
+                junit_prop_name = xml_escape(junit_prop_name)
                 print(f'<testcase classname="{junit_tc_name}" name="{junit_prop_name}" time="0"{detail_attrs}>', file=f)
                 if check.status == "PASS":
                     pass
                 elif check.status == "UNKNOWN":
                     print(f'<skipped />', file=f)
                 elif check.status == "FAIL":
-                    traceinfo = f' Trace file: {check.tracefile}' if check.type == check.Type.ASSERT else ''
+                    traceinfo = f' Trace file: {xml_escape(check.tracefile)}' if check.type == check.Type.ASSERT else ''
                     print(f'<failure type="{check.type}" message="{junit_prop_name} failed.{traceinfo}" />', file=f)
                 elif check.status == "ERROR":
                     print(f'<error type="ERROR"/>', file=f) # type mandatory, message optional
@@ -1646,9 +1663,9 @@ class SbyTask(SbyConfig):
                 print(f'<failure type="{junit_type}" message="{self.status}" />', file=f)
             print(f'</testcase>', file=f)
         print('<system-out>', end="", file=f)
-        with open(f"{self.workdir}/logfile.txt", "r") as logf:
+        with open(f"{self.workdir}/logfile.txt", "r", errors="replace") as logf:
             for line in logf:
-                print(line.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;"), end="", file=f)
+                print(xml_escape(line), end="", file=f)
         print('</system-out>', file=f)
         print('<system-err>', file=f)
         #TODO: can we handle errors and still output this file?

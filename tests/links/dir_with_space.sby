@@ -1,0 +1,22 @@
+[tasks]
+smtbmc
+abc
+
+[options]
+mode bmc
+expect fail
+
+[engines]
+smtbmc: smtbmc boolector
+abc: abc bmc3
+
+[script]
+read -formal test.sv
+prep -top test
+
+[file test.sv]
+module test(input clk, input a);
+    reg q = 1;
+    always @(posedge clk) q <= a;
+    always @* assert (q);
+endmodule

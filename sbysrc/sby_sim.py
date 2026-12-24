@@ -32,7 +32,7 @@ def sim_witness_trace(prefix, task, engine_idx, witness_file, *, append, inducti
         formats.append(f"-fst {trace_name}.fst")
 
     # for warnings / error messages
-    error_tracefile = f"{task.workdir}/{tracefile}" or f"{task.workdir}/engine_{engine_idx}/{trace_name}.yw"
+    error_tracefile = f"{task.workdir}/" + (tracefile or f"engine_{engine_idx}/{trace_name}.yw")
 
     sim_log = task.log_prefix(f"{prefix}.{trace_name}")
 
@@ -97,7 +97,7 @@ def sim_witness_trace(prefix, task, engine_idx, witness_file, *, append, inducti
         task,
         f"{prefix}.{trace_name}",
         deps,
-        f"""cd {task.workdir}/engine_{engine_idx}; {task.exe_paths["yosys"]} -ql {trace_name}.log {trace_name}.ys""",
+        f"""cd {task.quoted_workdir}/engine_{engine_idx}; {task.exe_paths["yosys"]} -ql {trace_name}.log {trace_name}.ys""",
     )
     proc.checkretcode = True
     proc.noprintregex = re.compile(r"Warning: Assert .* failed.*")

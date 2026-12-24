@@ -161,7 +161,7 @@ class SbyModule:
 
         prop = next((p for p in mod_hier.properties if cell_name == p.name.translate(trans)), None)
         if not prop:
-            raise KeyError(f"Could not find property {cell_name} at location {pretty_print(path)} in properties list!")
+            raise KeyError(f"Could not find property {cell_name} at location {pretty_path(path)} in properties list!")
         return prop
 
 
