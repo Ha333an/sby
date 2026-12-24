@@ -1,0 +1,12 @@
+[options]
+mode prep
+
+[script]
+read -formal top.sv
+read -formal local.sv
+prep -top top
+
+[files]
+other_cwd.sv
+top.sv other_cwd.sv
+local.sv

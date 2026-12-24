@@ -323,6 +323,9 @@ def read_sbyconfig(sbydata, taskname):
     return cfgdata, tasklist, defaultlist, sorted(list(task_tags_all))
 
 
+# Used to find source files that don't exist relative to the current directory
+sbydir = os.path.dirname(sbyfile) if sbyfile is not None else None
+
 sbydata = list()
 if sbyfile is None:
     print("Reading .sby configuration from stdin:")
@@ -358,7 +361,7 @@ if dump_files:
             if line == "" or line.startswith("#"):
                 continue
             filename = line.split()[-1]
-            file_set.add(process_filename(filename))
+            file_set.add(process_filename(filename, sbydir))
 
     if len(tasknames):
         for taskname in tasknames:
@@ -496,7 +499,7 @@ def start_task(taskloop, taskname):
     else:
         junit_filename = "junit"
 
-    task = SbyTask(sbyconfig, my_workdir, early_logmsgs, reusedir, status_cancels, taskloop, name=taskname, live_formats=status_live_formats)
+    task = SbyTask(sbyconfig, my_workdir, early_logmsgs, reusedir, status_cancels, taskloop, name=taskname, live_formats=status_live_formats, srcdir=sbydir)
 
     for k, v in exe_paths.items():
         task.exe_paths[k] = v

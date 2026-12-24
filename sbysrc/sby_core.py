@@ -44,9 +44,13 @@ if os.name == "posix":
 signal.signal(signal.SIGINT, force_shutdown)
 signal.signal(signal.SIGTERM, force_shutdown)
 
-def process_filename(filename):
+def process_filename(filename, basedir=None):
     filename = os.path.expandvars(filename)
-    return Path(filename).expanduser()
+    path = Path(filename).expanduser()
+    if basedir is not None and not path.exists() and (Path(basedir) / path).exists():
+        # not found relative to the current directory, use the path relative to basedir
+        return Path(basedir) / path
+    return path
 
 def dress_message(workdir, logmessage):
     tm = localtime()
@@ -916,12 +920,13 @@ class SbySummary:
 
 
 class SbyTask(SbyConfig):
-    def __init__(self, sbyconfig, workdir, early_logs, reusedir, status_cancels=False, taskloop=None, logfile=None, name=None, live_formats=[]):
+    def __init__(self, sbyconfig, workdir, early_logs, reusedir, status_cancels=False, taskloop=None, logfile=None, name=None, live_formats=[], srcdir=None):
         super().__init__()
         self.used_options = set()
         self.models = dict()
         self.workdir = workdir
         self.reusedir = reusedir
+        self.srcdir = srcdir
         self.status_cancels = status_cancels
         self.name = name
         self.live_formats = live_formats
@@ -1061,7 +1066,9 @@ class SbyTask(SbyConfig):
                 self.error(f"destination filename must be a relative path without /../: {dstfile}")
             dstfile = outdir / dstfile
 
-            srcfile = process_filename(srcfile)
+            srcfile = process_filename(srcfile, self.srcdir)
+            if not srcfile.exists():
+                self.error(f"source file not found: {srcfile}")
 
             basedir = dstfile.parent
             basedir.mkdir(parents=True, exist_ok=True)

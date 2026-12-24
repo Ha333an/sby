@@ -592,8 +592,11 @@ For example:
    ../common/defines.vh
    /data/prj42/modules/foobar.sv
 
-Will copy these files as ``top.v``, ``defines.vh``, and ``foobar.sv``
+Will copy these files as ``top.sv``, ``defines.vh``, and ``foobar.sv``
 to ``<outdir>/src/``.
+
+Relative paths are looked up in the current directory first. Files that don't
+exist there are searched for relative to the directory of the ``.sby`` file.
 
 If the name of the file in ``<outdir>/src/`` should be different from the
 basename of the specified file, then the new file name can be specified before
