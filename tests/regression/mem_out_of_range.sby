@@ -1,0 +1,44 @@
+# A read outside of the memory has an undefined value, for all engines.
+# The content of a memory without write port is known in the induction.
+[tasks]
+smtbmc bmc oor
+smtbmc_stbv bmc oor
+btormc bmc oor
+abc_pdr prove oor
+rom_smtbmc prove rom
+rom_smtbmc_stbv prove rom
+rom_abc_pdr prove rom
+
+[options]
+bmc: mode bmc
+prove: mode prove
+bmc: depth 4
+oor: expect fail
+rom: expect pass
+
+[engines]
+smtbmc: smtbmc yices
+rom_smtbmc: smtbmc yices
+smtbmc_stbv: smtbmc --stbv yices
+rom_smtbmc_stbv: smtbmc --stbv yices
+btormc: btor btormc
+abc_pdr: abc pdr
+rom_abc_pdr: abc pdr
+
+[script]
+oor: read -define OOR
+read -formal top.sv
+prep -top top
+
+[file top.sv]
+module top(input clk, input [1:0] s);
+  reg [1:0] m [0:2];
+  initial begin m[0] = 0; m[1] = 1; m[2] = 2; end
+  reg [1:0] n = 0;
+`ifdef OOR
+  always @(posedge clk) n <= m[s];
+`else
+  always @(posedge clk) n <= m[n == 2 ? 0 : s == 3 ? n + 1 : s];
+`endif
+  always @* assert (n != 3);
+endmodule
