@@ -1,0 +1,39 @@
+# a view for GTKWave with the names of the enumeration values
+[tasks]
+enum
+flat
+sim
+none
+
+[options]
+mode bmc
+depth 6
+expect fail
+sim: vcd_sim on
+
+[engines]
+smtbmc
+
+[script]
+none: read -define NONE
+read -formal top.sv
+flat: prep -flatten -top top
+~flat: prep -top top
+
+[file top.sv]
+`ifndef NONE
+typedef enum logic [1:0] {IDLE, LOAD=2, RUN=3} state_t;
+`else
+typedef logic [1:0] state_t;
+localparam IDLE = 0, LOAD = 2, RUN = 3;
+`endif
+module sub(input logic clk, go);
+	state_t state;
+	initial state = IDLE;
+	always @(posedge clk) state <= state == IDLE ? (go ? LOAD : IDLE) : RUN;
+	always @* assert (state != RUN);
+endmodule
+module top(input logic clk, go, input logic [3:0] data);
+	sub u(clk, go);
+	sub v(clk, data[0]);
+endmodule

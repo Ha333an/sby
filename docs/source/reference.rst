@@ -171,6 +171,12 @@ options are:
 |                   |            | consistency. Values: ``on``, ``off``. Default: ``off``  |
 +-------------------+------------+---------------------------------------------------------+
 | ``vcd``           |   All      | Write VCD traces for counter-example or cover traces.   |
+|                   |            | If the design has signals of an enumeration type, like  |
+|                   |            | the state of a state machine, there is also a view for  |
+|                   |            | GTKWave that shows the names of the values:             |
+|                   |            | ``gtkwave engine_0/trace.gtkw``. It works with          |
+|                   |            | ``read -formal`` and with VHDL if the script uses       |
+|                   |            | ``ghdl --emit-layout`` of a recent GHDL plugin.         |
 |                   |            | Values: ``on``, ``off``. Default: ``on``                |
 +-------------------+------------+---------------------------------------------------------+
 | ``vcd_sim``       |   All      | When generating VCD traces, use Yosys's ``sim``         |

@@ -29,6 +29,7 @@ from shutil import copyfile, copytree, rmtree
 from select import select
 from time import monotonic, localtime, sleep, strftime
 from sby_design import SbyProperty, SbyModule, design_hierarchy
+from sby_gtkw import enum_signals, write_view
 from sby_status import SbyStatusDb
 
 all_procs_running = []
@@ -736,6 +737,8 @@ class SbySummary:
         self.traces = defaultdict(dict)
         self.engine_status = {}
         self.unreached_covers = None
+        self.views = {}
+        self.view_filters = {}
 
     def append(self, line):
         self.lines.append(line)
@@ -824,6 +827,21 @@ class SbySummary:
                 engine_summary.status = {}
             engine_summary.status[case] = status
 
+    def write_views(self):
+        """Views for GTKWave with the names of enumeration values, for each VCD trace"""
+        enums = Path(self.task.workdir) / "model" / "design_enums.json"
+        if not self.task.design or not enums.exists():
+            return
+        signals = enum_signals(enums, self.task.design.hierarchy)
+        for engine in self.engine_summaries.values():
+            for trace in engine.traces.values():
+                if signals and trace.path and trace.path not in self.views:
+                    vcd = str(Path(trace.path).with_suffix(".vcd"))
+                    if (Path(self.task.workdir) / vcd).exists():
+                        view = write_view(self.task.workdir, vcd, signals, self.view_filters)
+                        if view:
+                            self.views[trace.path] = view
+
     def summarize(self, short):
         omitted_excess = False
         for line in self.timing:
@@ -868,6 +886,9 @@ class SbySummary:
                         yield f"{trace.kind}{case_suffix}: {path.with_suffix(ext)}"
                         if short:
                             break
+                    view = self.views.get(trace.path)
+                    if view:
+                        yield f"  with the names of enumeration values: {Path(self.task.workdir) / view if short else view}"
                 else:
                     yield f"{trace.kind}{case_suffix}: <{trace.trace}>"
                 produced_traces = True
@@ -1219,6 +1240,10 @@ class SbyTask(SbyConfig):
                         # we need to run this a second time to handle anything added by prep
                         print("rename -witness", file=f)
                         print("opt_clean", file=f)
+                # the names of enumeration values, for the views of the traces
+                print("select a:ghdl_enum a:enum_value_*", file=f)
+                print("write_json -selected ../model/design_enums.json", file=f)
+                print("select -clear", file=f)
                 print(f"""write_rtlil ../model/design_prep.il""", file=f)
 
             proc = SbyProc(
@@ -1648,6 +1673,12 @@ class SbyTask(SbyConfig):
                         (total_clock_time // (60*60), (total_clock_time // 60) % 60, total_clock_time % 60, total_clock_time),
                 "Elapsed process time unvailable on Windows"
             ]
+
+        try:
+            self.summary.write_views()
+        except Exception as e:
+            # for example the incomplete trace of a stopped engine; never lose a result because of a view
+            self.log(f"Warning: Could not write the views of the traces: {type(e).__name__}: {e}")
 
         for line in self.summary:
             if line.startswith("Elapsed"):
