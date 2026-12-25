@@ -1,0 +1,56 @@
+# A memory that does not start at address 0
+[tasks]
+btormc_pass btormc pass
+btormc_fail btormc init
+btormc_trace btormc trace
+pono_pass pono pass
+pono_fail pono init
+smtbmc_pass smtbmc pass
+smtbmc_fail smtbmc init
+smtbmc_trace smtbmc trace
+
+[options]
+mode bmc
+depth 6
+pass: expect pass
+~pass: expect fail
+
+[engines]
+btormc: btor btormc
+pono: btor pono
+smtbmc: smtbmc yices
+
+[script]
+init: read -define INIT
+trace: read -define TRACE
+read -formal top.sv
+prep -top top
+
+[file top.sv]
+module top(input clk, we, input [2:0] wa, wd);
+  reg [2:0] m [1:4];
+  reg [2:0] u [3:7];
+  initial begin m[1] = 5; m[2] = 6; m[3] = 7; m[4] = 3; end
+  reg [2:0] a = 1, last, last_a;
+  reg written = 0;
+  always @(posedge clk) begin
+    a <= a == 4 ? 1 : a + 1;
+    if (we && wa >= 1 && wa <= 4) begin
+      m[wa] <= wd;
+      last <= wd;
+      last_a <= wa;
+      written <= 1;
+    end
+  end
+  always @* begin
+`ifdef INIT
+    assert (a != 2 || m[a] != 6);
+`elsif TRACE
+    // the first values are free
+    assert (!(u[3] == 2 && u[7] == 6 && u[4] == 1));
+`else
+    if (a == 1 && !written) assert (m[1] == 5);
+    if (written) assert (m[last_a] == last);
+`endif
+  end
+endmodule

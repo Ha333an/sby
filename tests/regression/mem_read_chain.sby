@@ -1,0 +1,59 @@
+# The address of a read port depends on the data of another port of the memory
+[tasks]
+smtbmc
+smtbmc_stbv
+btormc
+smtbmc_fail fail
+smtbmc_stbv_fail fail
+btormc_fail fail
+
+[options]
+mode bmc
+depth 4
+fail: expect fail
+~fail: expect pass
+
+[engines]
+smtbmc: smtbmc yices
+smtbmc_fail: smtbmc yices
+smtbmc_stbv: smtbmc --stbv yices
+smtbmc_stbv_fail: smtbmc --stbv yices
+btormc: btor btormc
+btormc_fail: btor btormc
+
+[script]
+fail: read -define BAD
+read -formal top.sv
+prep -top top
+
+[file top.sv]
+module top(input clk, we, input [2:0] s, wa, wd);
+  reg [2:0] rom [0:7];
+  reg [2:0] ram [0:7];
+  integer i;
+  initial begin
+    rom[0] = 3; rom[1] = 0; rom[2] = 1; rom[3] = 6;
+    rom[4] = 2; rom[5] = 4; rom[6] = 7; rom[7] = 5;
+    for (i = 0; i < 8; i = i + 1) ram[i] = i;
+  end
+  wire [2:0] a, b, c, x, y;
+  assign c = rom[b];
+  assign a = rom[s];
+  assign b = rom[a];
+  always @(posedge clk)
+    if (we) ram[wa] <= wd;
+  assign y = ram[x];
+  assign x = ram[s];
+  // starts at the multiplexer, which is also in the address of another port
+  wire [2:0] v = wa[1] ? a : rom[a ^ 1];
+  wire [2:0] z = wa[2] ? v : rom[v];
+  always @* begin
+    if (s == 0 && wa == 0) assert (v == 1 && z == 0);
+    if (s == 0 && wa == 4) assert (z == 1);
+    if (s == 0) assert (a == 3 && b == 6 && c == 7);
+`ifdef BAD
+    // needs two writes
+    assert (!(s == 1 && x == 2 && y == 3));
+`endif
+  end
+endmodule
