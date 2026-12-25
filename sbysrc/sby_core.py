@@ -939,6 +939,7 @@ class SbyTask(SbyConfig):
         self.live_formats = live_formats
         self.status = "UNKNOWN"
         self.total_time = 0
+        self.total_clock_time = 0
         self.expect = list()
         self.design = None
         self.precise_prop_status = False
@@ -1552,6 +1553,7 @@ class SbyTask(SbyConfig):
 
     def summarize(self):
         total_clock_time = int(monotonic() - self.start_clock_time)
+        self.total_clock_time = total_clock_time
 
         if os.name == "posix":
             ru = resource.getrusage(resource.RUSAGE_CHILDREN)

@@ -111,6 +111,11 @@ The :sby:`[tasks]` section must appear in the ``.sby`` file before the first
 The command ``sby --dumptasks <sby_file>`` prints the list of all tasks defined in
 a given ``.sby`` file.
 
+When more than one task is run, ``sby`` prints an overview with the result and the
+elapsed time of every task at the end. Results other than ``PASS`` that match the
+``expect`` option are marked as expected, a ``PASS`` that doesn't match it is marked
+as unexpected.
+
 Note that there is currently no way to specify dependencies on other tasks. For complex flows where such dependencies are needed, consider using separate ``.sby`` files, or a single file with external scripting. For an advanced example which uses tasks and external scripting to implement a multi-stage verification
 flow, see `AppNote 130: Multi-Stage Verification
 <https://yosyshq.readthedocs.io/projects/ap130>`_.

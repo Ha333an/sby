@@ -1,0 +1,31 @@
+[tasks]
+good
+known_bug
+bad
+surprise
+
+[options]
+mode bmc
+depth 3
+known_bug: expect fail
+surprise: expect fail
+
+[engines]
+smtbmc boolector
+
+[script]
+known_bug: read -define BUG
+bad: read -define BUG
+read -formal test.sv
+prep -top test
+
+[file test.sv]
+module test(input clk, input a);
+    reg q = 0;
+    always @(posedge clk) q <= a;
+`ifdef BUG
+    always @* assert (!q);
+`else
+    always @* assert (q == q);
+`endif
+endmodule

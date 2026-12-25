@@ -545,7 +545,22 @@ def start_task(taskloop, taskname):
 
     return task
 
+def print_task_overview(tasks):
+    name_width = max(len(name) for name, _ in tasks)
+    click.echo(dress_message(None, "Overview of all tasks:"))
+    for name, task in tasks:
+        result = task.status
+        if task.retcode == 0 and task.status != "PASS":
+            result += " (expected)"
+        elif task.retcode != 0 and task.status == "PASS":
+            result += " (unexpected)"
+        secs = task.total_clock_time
+        time_string = f"{secs // 3600}:{secs // 60 % 60:02d}:{secs % 60:02d}"
+        result = click.style(f"{result:<20}", fg="red" if task.retcode else "green", bold=True)
+        click.echo(dress_message(None, f"  {name:<{name_width}}  {result}  {time_string}"))
+
 failed = []
+finished_tasks = []
 retcode = 0
 
 if jobcount is not None and jobcount < 1:
@@ -583,6 +598,7 @@ if sequential:
             task.exit_callback()
         else:
             taskloop.run()
+        finished_tasks.append((taskname, task))
         retcode |= task.retcode
         if task.retcode:
             failed.append(taskname)
@@ -601,10 +617,14 @@ else:
 
     taskloop.run()
 
-    for taskname, task in tasks.items():
+    finished_tasks = list(tasks.items())
+    for taskname, task in finished_tasks:
         retcode |= task.retcode
         if task.retcode:
             failed.append(taskname)
+
+if len(finished_tasks) > 1 and not setupmode and not autotune:
+    print_task_overview(finished_tasks)
 
 if failed and (len(tasknames) > 1 or tasknames[0] is not None):
     click.echo(dress_message(None, click.style(f"The following tasks failed: {failed}", fg="red", bold=True)))
