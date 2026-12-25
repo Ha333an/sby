@@ -1,0 +1,30 @@
+[tasks]
+a
+b
+c
+
+[options]
+a: mode prep
+b: mode bmc
+c: mode cover
+
+[engines]
+a: none
+b: smtbmc
+c: smtbmc
+
+[files]
+first.v
+
+[script]
+read -formal common.v
+prep -top test
+
+[files]
+# a comment
+second.v
+b: only_b.v
+
+[file common.v]
+module test;
+endmodule

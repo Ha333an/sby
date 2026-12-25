@@ -356,20 +356,14 @@ if dump_files:
     def find_files(taskname):
         sbyconfig, _, _, _ = read_sbyconfig(sbydata, taskname)
 
-        start_index = -1
-        for i in range(len(sbyconfig)):
-            if sbyconfig[i].strip() == "[files]":
-                start_index = i
-                break
-
-        if start_index == -1:
-            return
-
-        for line in sbyconfig[start_index+1:]:
+        # there can be more than one [files] section
+        in_files = False
+        for line in sbyconfig:
             line = line.strip()
             if line.startswith("["):
-                break
-            if line == "" or line.startswith("#"):
+                in_files = line == "[files]"
+                continue
+            if not in_files or line == "" or line.startswith("#"):
                 continue
             filename = line.split()[-1]
             file_set[process_filename(filename, sbydir)] = True
@@ -396,7 +390,8 @@ if dump_tasks or dump_defaults or dump_tags:
     sys.exit(0)
 
 if dump_taskinfo:
-    _, _, tasknames, _ = read_sbyconfig(sbydata, None)
+    if len(tasknames) == 0:
+        _, _, tasknames, _ = read_sbyconfig(sbydata, None)
     taskinfo = {}
     for taskname in tasknames or [None]:
         task_sbyconfig, _, _, _ = read_sbyconfig(sbydata, taskname)
