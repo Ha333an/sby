@@ -1,0 +1,27 @@
+[tasks]
+a
+b
+
+[options]
+mode bmc
+depth 2
+
+[engines]
+a: smtbmc yices
+b: smtbmc boolector
+
+[script]
+read -formal test.sv
+prep -top test
+
+[file test.sv]
+module test(input [1:0] c); wire
+a, b ;
+assign {
+a, b } = c;
+always @* assert ({a, b} == c); endmodule
+
+[file unused.vhd]
+entity unused is port (
+a, b : in bit);
+end;

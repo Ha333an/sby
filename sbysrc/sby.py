@@ -189,13 +189,14 @@ def read_sbyconfig(sbydata, taskname):
 
     pycode = None
     tasks_section = False
+    file_section = False
     task_tags_active = set()
     task_tags_all = set()
     task_skip_block = False
     task_skiping_blocks = False
 
     def handle_line(line):
-        nonlocal pycode, tasks_section, task_tags_active, task_tags_all
+        nonlocal pycode, tasks_section, file_section, task_tags_active, task_tags_all
         nonlocal task_skip_block, task_skiping_blocks, task_matched
         nonlocal defaultlist
 
@@ -222,6 +223,8 @@ def read_sbyconfig(sbydata, taskname):
 
         if tasks_section and line.startswith("["):
             tasks_section = False
+        if line.startswith("["):
+            file_section = re.match(r"\[\s*file\s", line) is not None
 
         if task_skiping_blocks:
             if line.strip() == "--":
@@ -256,6 +259,15 @@ def read_sbyconfig(sbydata, taskname):
                 break
 
             if len(task_tags_all) and not found_task_tag:
+                # Several names before the colon: neither "a,b:" nor "a b:" is
+                # possible.  A VHDL file can have a line "a, b : in bit;".
+                names = not file_section and re.match(r"(~?\w+(?:(?:\s*,\s*|\s+)~?\w+)+)\s*:(\s|$)", line)
+                if names:
+                    names_list = re.split(r"[\s,]+", names[1])
+                    if all(name.lstrip("~") in task_tags_all for name in names_list):
+                        print(f"ERROR: Invalid task specifier \"{names[1]}:\": only one name is possible before the colon. "
+                                f"Add a group name to the lines of these tasks in [tasks] and use it here.", file=sys.stderr)
+                        sys.exit(1)
                 tokens = line.split()
                 if len(tokens) > 0 and tokens[0][0] == line[0] and tokens[0].endswith(":"):
                     print(f"ERROR: Invalid task specifier \"{tokens[0]}\".", file=sys.stderr)
