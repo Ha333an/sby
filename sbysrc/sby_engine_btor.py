@@ -16,10 +16,25 @@
 # OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 #
 
-import re, os, getopt, click
+import re, os, getopt, click, json
 from types import SimpleNamespace
 from sby_core import SbyProc
 from sby_sim import sim_witness_trace
+
+def read_assert_names(model_path):
+    """The names btorsim uses for the asserts, with their paths in the design.
+
+    Yosys writes the asserts to the info file and to the witness map in the same
+    order. Older versions don't write them, then nothing is returned.
+    """
+    with open(f"{model_path}.info", errors="surrogateescape") as f:
+        lines = [line.split() for line in f]
+    names = [line[2] for line in lines if len(line) > 2 and line[0] == "bad"]
+    with open(f"{model_path}.ywb") as f:
+        paths = json.load(f).get("asserts", [])
+    if len(names) != len(paths) or len(set(names)) != len(names):
+        return {}
+    return {name: tuple(path) for name, path in zip(names, paths)}
 
 def run(mode, task, engine_idx, engine):
     random_seed = None
@@ -110,6 +125,7 @@ def run(mode, task, engine_idx, engine):
     common_state.expected_cex = 1
     common_state.wit_file = None
     common_state.assert_fail = False
+    common_state.failed_asserts = {}
     common_state.running_procs = 0
     common_state.current_step = None
 
@@ -165,7 +181,27 @@ def run(mode, task, engine_idx, engine):
             return line
     else:
         def output_callback2(line):
+            match = re.search(r"Assert failed in test: (\S+) \(step (\d+)\)", line)
+            if match:
+                # only the first step in which an assertion fails
+                if match[1] in common_state.failed_asserts:
+                    return None
+                common_state.failed_asserts[match[1]] = int(match[2])
             return line
+
+    def add_failed_asserts(trace, vcdpath):
+        if not common_state.failed_asserts or not task.design:
+            return
+        paths = read_assert_names(f"{task.workdir}/model/design_{model_name}{'_single' if solver_args[0] == 'pono' else ''}")
+        for name, step in common_state.failed_asserts.items():
+            prop = task.design.properties_by_path.get(paths.get(name))
+            if prop is None:
+                continue
+            task.precise_prop_status = True
+            task.summary.add_event(
+                engine_idx=engine_idx, trace=trace, path=vcdpath,
+                type=prop.celltype, hdlname=prop.hdlname, src=prop.location,
+                step=step, prop=prop)
 
     def make_exit_callback(suffix):
         def exit_callback2(retcode):
@@ -174,6 +210,8 @@ def run(mode, task, engine_idx, engine):
             trace_path = f"{task.workdir}/{vcdpath}"
             if os.path.exists(trace_path):
                 task.summary.add_event(engine_idx=engine_idx, trace=trace, path=vcdpath, type="$cover" if mode == "cover" else "$assert")
+                if mode != "cover":
+                    add_failed_asserts(trace, vcdpath)
 
             common_state.running_procs -= 1
             if (common_state.running_procs == 0):
