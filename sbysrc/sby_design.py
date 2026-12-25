@@ -25,8 +25,11 @@ from typing import Optional, Tuple
 addr_re = re.compile(r'\\\[[0-9]+\]$')
 public_name_re = re.compile(r"\\([a-zA-Z_][a-zA-Z0-9_]*(\[[0-9]+\])?|\[[0-9]+\])$")
 
+# names of vunits and generate blocks in flattened VHDL designs
+dotted_name_re = re.compile(r"\\[a-zA-Z_][a-zA-Z0-9_]*(\.[a-zA-Z_][a-zA-Z0-9_]*)+$")
+
 def pretty_name(id):
-    if public_name_re.match(id):
+    if public_name_re.match(id) or dotted_name_re.match(id):
         return id.lstrip("\\")
     else:
         return id

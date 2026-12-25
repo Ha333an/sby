@@ -540,7 +540,14 @@ def start_task(taskloop, taskname):
     task.exit_callback = exit_callback
 
     if not autotune:
-        task.setup_procs(setupmode, linkmode)
+        try:
+            task.setup_procs(setupmode, linkmode)
+        except SbyAbort:
+            if throw_err:
+                raise
+            # The error has already been logged. Don't start anything for this task,
+            # but let the other ones run.
+            task.terminate(cancel=True)
         task.task_local_abort = not throw_err
 
     return task
@@ -557,7 +564,9 @@ def print_task_overview(tasks):
         secs = task.total_clock_time
         time_string = f"{secs // 3600}:{secs // 60 % 60:02d}:{secs % 60:02d}"
         result = click.style(f"{result:<20}", fg="red" if task.retcode else "green", bold=True)
-        click.echo(dress_message(None, f"  {name:<{name_width}}  {result}  {time_string}"))
+        reason = task.summary.reason()
+        reason = f"  {reason}" if reason else ""
+        click.echo(dress_message(None, f"  {name:<{name_width}}  {result}  {time_string}{reason}"))
 
 failed = []
 finished_tasks = []

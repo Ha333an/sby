@@ -114,7 +114,17 @@ a given ``.sby`` file.
 When more than one task is run, ``sby`` prints an overview with the result and the
 elapsed time of every task at the end. Results other than ``PASS`` that match the
 ``expect`` option are marked as expected, a ``PASS`` that doesn't match it is marked
-as unexpected.
+as unexpected. For other results than ``PASS``, the overview also shows the most
+important reason if it is known, e.g. the first failed assertion or the error message:
+
+.. code-block:: text
+
+   SBY  Overview of all tasks:
+   SBY    good      PASS                  0:00:01
+   SBY    bad       FAIL                  0:00:01  failed: top.a_range (step 6) and 1 more
+   SBY    broken    ERROR                 0:00:00  Unused option: foo
+
+An error in one task doesn't prevent the other tasks from running.
 
 Note that there is currently no way to specify dependencies on other tasks. For complex flows where such dependencies are needed, consider using separate ``.sby`` files, or a single file with external scripting. For an advanced example which uses tasks and external scripting to implement a multi-stage verification
 flow, see `AppNote 130: Multi-Stage Verification

@@ -1,0 +1,42 @@
+[tasks]
+good bmcs engdef
+bad bmcs engdef
+badsyntax bmcs engdef
+broken bmcs engdef
+badcover cov engdef
+unproven prv engdef
+slowone prv
+nosolver bmcs
+err_ok bmcs engdef
+[options]
+cov: mode cover
+prv: mode prove
+prv: depth 3
+bmcs: mode bmc
+broken: foo 1
+err_ok: foo 1
+err_ok: expect error
+slowone: timeout 1
+[engines]
+nosolver: smtbmc no_such_solver
+slowone: itp 3
+engdef: smtbmc boolector
+[script]
+badsyntax: read -define SYNTAX
+bad: read -define BAD
+read -formal test.sv
+prep -top t
+[file test.sv]
+module t(input clk, input a);
+ reg [3:0] c=0; always @(posedge clk) c <= c==5 ? 0 : c+1;
+`ifdef SYNTAX
+ foo bar baz
+`endif
+ always @(posedge clk) a_max: assert (c != 12);
+`ifdef BAD
+ always @(posedge clk) a_lim: assert (c < 4);
+ always @(posedge clk) a_two: assert (c < 4);
+`endif
+ always @(posedge clk) c_no: cover (c == 9);
+ always @(posedge clk) c_yes: cover (c == 3);
+endmodule

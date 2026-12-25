@@ -189,6 +189,7 @@ def run(mode, task, engine_idx, engine):
     current_step = None
     procs_running = 1
     failed_assert = False
+    last_line = None
 
     def output_callback(line):
         nonlocal proc_status
@@ -198,6 +199,9 @@ def run(mode, task, engine_idx, engine):
         nonlocal current_step
         nonlocal procs_running
         nonlocal failed_assert
+        nonlocal last_line
+
+        last_line = line
 
         if pending_sim:
             sim_proc = sim_witness_trace(procname, task, engine_idx, pending_sim, append=sim_append, inductive=mode == "prove_induction")
@@ -303,7 +307,9 @@ def run(mode, task, engine_idx, engine):
     def exit_callback(retcode):
         nonlocal last_prop, recorded_last
         if proc_status is None:
-            task.error(f"engine_{engine_idx}: Engine terminated without status.")
+            # the reason is usually at the end of the output
+            reason = re.sub(r"^## [0-9: ]+ ", "", last_line) if last_line else f"returncode {retcode}"
+            task.error(f"engine_{engine_idx}: Engine terminated without status: {reason}")
         if len(last_prop) and not recorded_last:
             task.error(f"engine_{engine_idx}: Found properties without trace.")
         simple_exit_callback(retcode)

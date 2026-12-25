@@ -107,6 +107,7 @@ class SbyProc:
         self.wait = False
         self.job_lease = None
         self.next_db = 0.0
+        self.error_line = None
 
         self.task.update_proc_pending(self)
 
@@ -140,6 +141,8 @@ class SbyProc:
             return
         if self.output_callback is not None:
             line = self.output_callback(line)
+        if self.error_line is None and line is not None and re.search(r"\bERROR: ", line):
+            self.error_line = re.sub(r"\bERROR: ", "", line, count=1)
         self.log(line)
 
     def handle_exit(self, retcode):
@@ -282,6 +285,7 @@ class SbyProc:
             if returncode == 127:
                 if not self.silent:
                     self.task.log(f"{click.style(self.info, fg='magenta')}: COMMAND NOT FOUND. ERROR.")
+                self.error_line = self.error_line or "command not found"
                 self.handle_error(returncode)
                 self.terminated = True
                 self.task.proc_failed(self)
@@ -892,7 +896,9 @@ class SbySummary:
                             omitted_excess = True
                             steps[-1] += f" and {excess} further step{'s' if excess != 1 else ''}"
 
-                        event_string = f"  {desc} {hdlname} at {event.src}"
+                        event_string = f"  {desc} {hdlname}"
+                        if event.src:
+                            event_string += f" at {event.src}"
                         if steps:
                             event_string += f" step{'s' if len(steps) > 1 else ''} {', '.join(map(str, steps))}"
                         yield event_string
@@ -914,15 +920,49 @@ class SbySummary:
                     omitted_excess = True
                     yield f"  and {excess} further propert{'ies' if excess != 1 else 'y'}"
                     break
-                yield f"  {prop.hdlname} at {prop.location}"
+                yield f"  {prop.hdlname}" + (f" at {prop.location}" if prop.location else "")
 
         for line in self.lines:
             yield line
+
+        if self.task.status == "ERROR" and self.task.error_message:
+            yield f"ERROR: {self.task.error_message}"
 
         if omitted_excess:
             yield f"see {self.task.workdir}/{self.task.status} for a complete summary"
     def __iter__(self):
         yield from self.summarize(True)
+
+    def reason(self):
+        """The most important reason for the status as a short text, or None."""
+        def first_of(names):
+            names = list(dict.fromkeys(names))
+            return names[0] + (f" and {len(names) - 1} more" if len(names) > 1 else "")
+
+        if self.task.status == "ERROR":
+            return self.task.error_message
+
+        if self.task.status == "FAIL":
+            failed = []
+            for engine in self.engine_summaries.values():
+                for trace in engine.traces.values():
+                    for same_events in trace.events["$assert"].values() if "$assert" in trace.events else ():
+                        steps = [e.step for e in same_events if e.step is not None]
+                        failed.append((min(steps, default=0), same_events[0].hdlname, bool(steps)))
+            if failed:
+                failed.sort()
+                step, name, has_step = failed[0]
+                others = len(set(name for _, name, _ in failed)) - 1
+                return f"failed: {name}" + (f" (step {step})" if has_step else "") + (f" and {others} more" if others else "")
+            if self.unreached_covers:
+                return "unreached: " + first_of(prop.hdlname for prop in self.unreached_covers)
+
+        if self.task.status == "UNKNOWN":
+            for engine in self.engine_summaries.values():
+                if isinstance(engine.status, dict) and engine.status.get("induction") == "FAIL":
+                    return "no counterexample found, but the induction failed"
+
+        return None
 
 
 
@@ -939,10 +979,15 @@ class SbyTask(SbyConfig):
         self.name = name
         self.live_formats = live_formats
         self.status = "UNKNOWN"
+        self.error_message = None
         self.total_time = 0
         self.total_clock_time = 0
         self.expect = list()
         self.design = None
+        # these are used even if there is an error in the configuration
+        self.opt_mode = None
+        self.opt_wait = False
+        self.opt_timeout = None
         self.precise_prop_status = False
         self.timeout_reached = False
         self.task_local_abort = False
@@ -1047,6 +1092,7 @@ class SbyTask(SbyConfig):
         tm = localtime()
         self.log(click.style(f"ERROR: {logmessage}", fg="red", bold=True))
         self.status = "ERROR"
+        self.error_message = logmessage
         if "ERROR" not in self.expect:
             self.retcode = 16
         else:
@@ -1361,6 +1407,8 @@ class SbyTask(SbyConfig):
 
     def proc_failed(self, proc):
         # proc parameter used by autotune override
+        if self.error_message is None:
+            self.error_message = f"{proc.info}: {proc.error_line or f'failed with returncode {proc.p.returncode}'}"
         self.status = "ERROR"
         self.terminate()
 
@@ -1583,6 +1631,10 @@ class SbyTask(SbyConfig):
                 self.log("summary: " + click.style(line, fg="green" if self.status in self.expect else "red", bold=True))
 
         assert self.status in ["PASS", "FAIL", "UNKNOWN", "ERROR", "TIMEOUT", "CANCELLED"]
+
+        if self.status in ["ERROR", "TIMEOUT"] and hasattr(self, "status_db"):
+            # any other status has already been stored by update_status
+            self.status_db.set_task_status(self.status)
 
         if self.status in self.expect:
             self.retcode = 0
