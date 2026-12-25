@@ -197,6 +197,13 @@ def run(mode, task, engine_idx, engine):
                 proc_status = "PASS" if proven == live_count else "UNKNOWN"
                 if proven != live_count:
                     task.log(f"{click.style(f'engine_{engine_idx}', fg='magenta')}: Only {proven} of {live_count} liveness properties were proven.")
+        # the shell adds 128 to the number of the signal
+        signum = -retcode if retcode < 0 else retcode - 128
+        if proc_status is None and 0 < signum < 65:
+            hint = ""
+            if solver_args[0] == "avy":
+                hint = " It can't handle assertions that don't depend on registers, 'abc pdr' can."
+            task.error(f"engine_{engine_idx}: The solver {solver_args[0]} crashed (signal {signum}).{hint}")
         aigsmt_exit_callback(task, engine_idx, proc_status,
             run_aigsmt=run_aigsmt, smtbmc_vcd=smtbmc_vcd, smtbmc_append=smtbmc_append, sim_append=sim_append, )
 

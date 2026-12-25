@@ -1,0 +1,27 @@
+# avy crashes if no assertion depends on a register; this has to be a clear error
+[tasks]
+comb
+reg
+
+[options]
+mode prove
+comb: expect error
+
+[engines]
+aiger avy
+
+[script]
+comb: read -define COMB
+read -formal top.sv
+prep -top top
+
+[file top.sv]
+module top(input clk, a);
+	reg [2:0] n = 0;
+	always @(posedge clk) n <= n == 5 ? 0 : n + 1;
+`ifdef COMB
+	always @* assert (a || !a);
+`else
+	always @* assert (n < 6);
+`endif
+endmodule
