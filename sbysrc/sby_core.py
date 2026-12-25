@@ -36,7 +36,8 @@ all_procs_running = []
 def force_shutdown(signum, frame):
     click.echo("SBY ---- Keyboard interrupt or external termination signal ----")
     for proc in list(all_procs_running):
-        proc.terminate()
+        # even with the option wait, don't leave processes behind
+        proc.terminate(True)
     sys.exit(1)
 
 if os.name == "posix":
@@ -166,7 +167,7 @@ class SbyProc:
             if os.name == "posix":
                 try:
                     os.killpg(self.p.pid, signal.SIGTERM)
-                except PermissionError:
+                except (PermissionError, ProcessLookupError):
                     pass
             self.p.terminate()
             self.task.update_proc_stopped(self)

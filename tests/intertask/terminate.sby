@@ -1,0 +1,17 @@
+[options]
+mode bmc
+wait on
+
+[engines]
+itp
+
+[script]
+read -formal test.sv
+prep -top test
+
+[file test.sv]
+module test(input clk, input a);
+    reg q = 0;
+    always @(posedge clk) q <= a;
+    always @* assert (!q);
+endmodule
