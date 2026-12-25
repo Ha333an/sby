@@ -1,0 +1,41 @@
+# The solver reports each liveness property on its own, all of them have to hold
+[tasks]
+pass
+fail_first
+fail_last
+none
+
+[options]
+mode live
+pass: expect pass
+fail_first: expect fail
+fail_last: expect fail
+none: expect error
+
+[engines]
+aiger suprove
+
+[script]
+fail_first: read -define FIRST=9
+fail_last: read -define LAST=9
+none: read -define NONE
+read -formal top.sv
+prep -top top
+
+[file top.sv]
+`ifndef FIRST
+`define FIRST 1
+`endif
+`ifndef LAST
+`define LAST 2
+`endif
+module top(input clk);
+	reg [2:0] counter = 0;
+	always @(posedge clk) counter <= counter + 1;
+`ifndef NONE
+	a: assert property (s_eventually counter == `FIRST);
+	b: assert property (s_eventually counter == 5);
+	c: assert property (s_eventually counter == `LAST);
+`endif
+	d: assert property (counter < 8);
+endmodule

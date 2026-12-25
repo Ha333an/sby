@@ -110,6 +110,9 @@ def run(mode, task, engine_idx, engine):
         proc.preserve_whitespace = True
 
     proc_status = None
+    # In live mode there is a separate result for each of the properties
+    live_results = {}
+    live_value = None
     produced_cex = False
     end_of_cex = False
     aiw_file = open(f"{task.workdir}/engine_{engine_idx}/trace.aiw", "w")
@@ -140,6 +143,20 @@ def run(mode, task, engine_idx, engine):
                     proc_status = "FAIL"
             return None
 
+        if mode == "live":
+            nonlocal live_value
+            if line in ["0", "1", "2"]:
+                live_value = line
+            elif re.fullmatch(r"j[0-9]+", line) and live_value is not None:
+                live_results[int(line[1:])] = live_value
+                live_value = None
+                if live_results[int(line[1:])] == "1":
+                    proc_status = "FAIL"
+            else:
+                live_value = None
+            print(line, file=proc.logfile if line.startswith("u") else aiw_file)
+            return None
+
         if solver_args[0] == "rIC3":
             match = re.match(r".*all workers unexpectedly exited.*", line)
             if match:
@@ -166,7 +183,20 @@ def run(mode, task, engine_idx, engine):
         return None
 
     def exit_callback(retcode):
+        nonlocal proc_status
         aiw_file.close()
+        if mode == "live" and proc_status is None:
+            # The number of liveness properties is the eighth number of the header
+            with open(f"{task.workdir}/model/design_aiger{model_variant}.aig", "rb") as aig_file:
+                header = aig_file.readline().split()
+            live_count = int(header[8]) if len(header) > 8 else 0
+            if live_count == 0:
+                task.error(f"engine_{engine_idx}: The design has no liveness properties to check in live mode.")
+            if live_results:
+                proven = sum(1 for value in live_results.values() if value == "0")
+                proc_status = "PASS" if proven == live_count else "UNKNOWN"
+                if proven != live_count:
+                    task.log(f"{click.style(f'engine_{engine_idx}', fg='magenta')}: Only {proven} of {live_count} liveness properties were proven.")
         aigsmt_exit_callback(task, engine_idx, proc_status,
             run_aigsmt=run_aigsmt, smtbmc_vcd=smtbmc_vcd, smtbmc_append=smtbmc_append, sim_append=sim_append, )
 
