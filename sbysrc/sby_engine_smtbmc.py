@@ -254,7 +254,9 @@ def run(mode, task, engine_idx, engine):
             path = parse_mod_path(match[1])
             cell_name = match[3] or match[2]
             prop = task.design.hierarchy.find_property(path, cell_name, trans_dict=smt2_trans)
-            prop.status = "FAIL"
+            if mode != "prove_induction":
+                # a failed induction is not a failure of the assertion
+                prop.status = "FAIL"
             last_prop.append(prop)
             return line
 
@@ -279,7 +281,7 @@ def run(mode, task, engine_idx, engine):
                 task.summary.add_event(
                     engine_idx=engine_idx, trace=trace,
                     type=p.celltype, hdlname=p.hdlname, src=p.location,
-                    step=current_step, prop=p,
+                    step=current_step, prop=p, engine_case=engine_case,
                 )
             recorded_last = True
             return line

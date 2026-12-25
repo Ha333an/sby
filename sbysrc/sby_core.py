@@ -762,8 +762,10 @@ class SbySummary:
             if event.type is None:
                 event.type = event.prop.celltype
             elif event.type == "$assert":
-                event.prop.status = "FAIL"
-                add_trace = True
+                # a failed induction leaves the assertion open
+                if event.engine_case != "induction":
+                    event.prop.status = "FAIL"
+                    add_trace = True
             elif event.type == "$cover":
                 event.prop.status = "PASS"
                 add_trace = True
@@ -871,7 +873,7 @@ class SbySummary:
                 produced_traces = True
                 for event_type, events in sorted(trace.events.items()):
                     if event_type == '$assert':
-                        desc = "failed assertion"
+                        desc = "failed induction for assertion" if trace.engine_case == "induction" else "failed assertion"
                         short_desc = 'assertion'
                     elif event_type == '$cover':
                         desc = "reached cover statement"
@@ -946,6 +948,8 @@ class SbySummary:
             failed = []
             for engine in self.engine_summaries.values():
                 for trace in engine.traces.values():
+                    if trace.engine_case == "induction":
+                        continue
                     for same_events in trace.events["$assert"].values() if "$assert" in trace.events else ():
                         steps = [e.step for e in same_events if e.step is not None]
                         failed.append((min(steps, default=0), same_events[0].hdlname, bool(steps)))

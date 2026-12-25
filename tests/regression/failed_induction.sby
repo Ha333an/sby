@@ -1,0 +1,32 @@
+[tasks]
+fail
+unknown
+
+[options]
+mode prove
+fail: depth 70
+~fail: depth 20
+fail: expect fail
+unknown: expect unknown
+
+[engines]
+smtbmc --keep-going
+
+[script]
+read -formal top.sv
+fail: chparam -set LIMIT 60 top
+prep -top top
+
+[file top.sv]
+module top (input clk, en);
+	parameter LIMIT = 70;
+	reg [6:0] n = 0;
+	reg [3:0] c = 0;
+	always @(posedge clk) begin
+		n <= n < 63 ? n + 1 : 63;
+		if (en) c <= c == 4 ? 0 : c + 1;
+		a_real: assert (n != LIMIT);
+		// always true, but not inductive
+		a_ind: assert (c != 9);
+	end
+endmodule
