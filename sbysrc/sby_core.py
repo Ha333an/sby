@@ -1256,6 +1256,7 @@ class SbyTask(SbyConfig):
                             prop for prop in self.design.properties_by_path.values()
                             if not prop.type.assume_like
                         ])
+                    self.warn_unchecked()
 
             def instance_hierarchy_error_callback(retcode):
                 self.precise_prop_status = False
@@ -1411,6 +1412,26 @@ class SbyTask(SbyConfig):
             self.error_message = f"{proc.info}: {proc.error_line or f'failed with returncode {proc.p.returncode}'}"
         self.status = "ERROR"
         self.terminate()
+
+    def warn_unchecked(self):
+        """Tell if the mode has nothing to check, or ignores some of the properties of the design."""
+        types = [prop.type for prop in self.design.hierarchy]
+        T = SbyProperty.Type
+        checked = {"bmc": [T.ASSERT], "prove": [T.ASSERT], "cover": [T.COVER]}.get(self.opt_mode)
+        if self.opt_mode == "cover" and self.opt_cover_assert:
+            checked.append(T.ASSERT)
+        names = {T.ASSERT: "assertions", T.COVER: "cover statements"}
+        # without liveness properties, mode live is an error
+        if checked and not any(t in checked for t in types):
+            self.warn(f"The design has no {' and no '.join(names[t] for t in checked)}: mode {self.opt_mode} checks nothing.")
+        if self.opt_mode in ("bmc", "prove") and T.LIVE in types:
+            self.warn(f"Mode {self.opt_mode} does not check the liveness properties ({types.count(T.LIVE)}), use mode live for them.")
+        if self.opt_mode == "live" and T.ASSERT in types:
+            self.warn(f"Mode live assumes that the assertions ({types.count(T.ASSERT)}) hold, use mode bmc or prove to check them.")
+
+    def warn(self, message):
+        self.log(click.style(f"WARNING: {message}", fg="yellow", bold=True))
+        self.summary.append(f"WARNING: {message}")
 
     def update_unknown_props(self, data):
         if self.design is None:

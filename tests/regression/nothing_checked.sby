@@ -1,0 +1,43 @@
+[tasks]
+bmc
+prove
+cover
+cover_assert cover
+bmc_live bmc with_live
+prove_live prove with_live
+live_only live with_live
+live_assert live with_live with_assert
+bmc_assert bmc with_assert
+
+[options]
+bmc: mode bmc
+prove: mode prove
+cover: mode cover
+cover_assert: cover_assert on
+live: mode live
+expect pass
+
+[engines]
+~live: smtbmc yices
+live: aiger suprove
+
+[script]
+with_live: read -define LIVE
+with_assert: read -define ASSERT
+read -formal test.v
+prep -top test
+
+[file test.v]
+module test(input clk);
+	reg q = 0;
+	always @(posedge clk) q <= 1;
+	always @* begin
+		assume (!q || clk || !clk);
+`ifdef ASSERT
+		a: assert (q || !q);
+`endif
+	end
+`ifdef LIVE
+	assert property (s_eventually q);
+`endif
+endmodule
