@@ -371,6 +371,19 @@ class SbyStatusDb:
         self._reset()
         self.db.execute("PRAGMA foreign_keys=ON")
 
+    @transaction
+    def remove_task_runs(self, name: str):
+        runs = "SELECT id FROM task WHERE name = :name"
+        for statement in [
+            f"""DELETE FROM task_property_status WHERE task_property IN
+                (SELECT id FROM task_property WHERE task IN ({runs}))""",
+            f"DELETE FROM task_property WHERE task IN ({runs})",
+            f"DELETE FROM task_trace WHERE task IN ({runs})",
+            f"DELETE FROM task_status WHERE task IN ({runs})",
+            "DELETE FROM task WHERE name = :name",
+        ]:
+            self.db.execute(statement, dict(name=name))
+
     def print_status_summary(self, latest: bool):
         tasks, task_properties, task_property_statuses = self.all_status_data()
         latest_task_ids = filter_latest_task_ids(tasks)
@@ -587,6 +600,27 @@ def filter_latest_task_ids(all_tasks: dict[int, dict[str]]):
     for task_id, task_dict in all_tasks.items():
         latest[task_dict["workdir"]] = task_id
     return list(latest.values())
+
+def remove_task_runs(path, name: str):
+    """Remove the earlier runs of one task, and keep the data of the other ones."""
+    db = None
+    try:
+        db = SbyStatusDb(path, None)
+        known = not db.test_schema()
+        if known:
+            db.remove_task_runs(name)
+    except sqlite3.DatabaseError as err:
+        if isinstance(err, sqlite3.OperationalError):
+            raise
+        known = False
+    finally:
+        if db is not None:
+            db.con.close()
+    if not known:
+        try:
+            remove_db(path)
+        except FileInUseError:
+            pass
 
 def remove_db(path):
     """Clear the status database, unless another connection is using it.

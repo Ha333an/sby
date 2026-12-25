@@ -4,7 +4,7 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, sys.argv[1])
-from sby_status import FileInUseError, SbyStatusDb, remove_db
+from sby_status import FileInUseError, SbyStatusDb, remove_db, remove_task_runs
 
 
 class Task:
@@ -55,4 +55,17 @@ with tempfile.TemporaryDirectory() as tmpdir:
     # not a database
     path.write_text("invalid" * 1000)
     remove_db(path)
+    assert count_tasks(path) == 0
+
+    # a database of another format is replaced, unless it is in use
+    path.unlink()
+    con = sqlite3.connect(path)
+    con.execute("PRAGMA journal_mode=WAL")
+    con.execute("CREATE TABLE task (id INTEGER, name TEXT)")
+    con.execute("INSERT INTO task VALUES (1, 'other')")
+    con.commit()
+    remove_task_runs(path, "task")
+    assert con.execute("SELECT count(*) FROM task").fetchone() == (1,)
+    con.close()
+    remove_task_runs(path, "task")
     assert count_tasks(path) == 0

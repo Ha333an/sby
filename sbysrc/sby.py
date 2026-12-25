@@ -22,7 +22,7 @@ import json, os, sys, shutil, tempfile, re
 from sby_cmdline import parser_func
 from sby_core import SbyConfig, SbyTask, SbyAbort, SbyTaskloop, process_filename, dress_message
 from sby_jobserver import SbyJobClient, process_jobserver_environment
-from sby_status import SbyStatusDb, remove_db, FileInUseError
+from sby_status import SbyStatusDb, remove_db, remove_task_runs, FileInUseError
 import time, platform, click
 
 release_version = 'unknown SBY version'
@@ -419,6 +419,11 @@ if dump_taskinfo:
     print(json.dumps(taskinfo, indent=2))
     sys.exit(0)
 
+# The tasks of a file share a status database.  Running some of them again keeps
+# the results of the others, except with --statuscancels, which would take these
+# old results for new ones.
+clear_status_db = len(tasknames) == 0 or status_cancels
+
 if len(tasknames) == 0:
     _, _, tasknames, _ = read_sbyconfig(sbydata, None)
     if len(tasknames) == 0:
@@ -440,6 +445,7 @@ def check_dirtree_empty_of_files(dir):
     return True
 
 def start_task(taskloop, taskname):
+    global clear_status_db
     sbyconfig, _, _, _ = read_sbyconfig(sbydata, taskname)
 
     my_opt_tmpdir = opt_tmpdir
@@ -497,11 +503,16 @@ def start_task(taskloop, taskname):
         with open(f"{my_workdir}/status.path", "w") as status_path:
             print(my_status_db, file=status_path)
         if os.path.exists(f"{my_workdir}/{my_status_db}") and opt_force:
-            try:
-                remove_db(f"{my_workdir}/{my_status_db}")
-            except FileInUseError:
-                # don't delete an open database
-                pass
+            if clear_status_db:
+                try:
+                    remove_db(f"{my_workdir}/{my_status_db}")
+                except FileInUseError:
+                    # don't delete an open database
+                    pass
+                # the other tasks of this run must not remove the new results
+                clear_status_db = False
+            if taskname is not None:
+                remove_task_runs(f"{my_workdir}/{my_status_db}", taskname)
 
     junit_ts_name = os.path.basename(sbyfile[:-4]) if sbyfile is not None else workdir if workdir is not None else "stdin"
     junit_tc_name = taskname if taskname is not None else "default"

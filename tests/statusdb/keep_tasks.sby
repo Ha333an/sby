@@ -1,0 +1,25 @@
+[tasks]
+a
+b
+c
+stop
+
+[options]
+mode bmc
+depth 2
+stop: expect PASS,CANCELLED
+
+[cancelledby]
+stop: a
+
+[engines]
+smtbmc yices
+
+[script]
+read -formal keep_tasks.sv
+prep -top top
+
+[file keep_tasks.sv]
+module top(input clk, input x);
+  always @(posedge clk) assert (x || !x);
+endmodule
