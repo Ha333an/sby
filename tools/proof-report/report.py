@@ -52,7 +52,7 @@ def trust(c, mode):
     """Part a from the result of check_assertions: (lines, is the rest useless?)"""
     rows, bad, useless = c.get('assertions', []), [], False
     n = collections.Counter(e['verdict'] for e in rows)
-    names = lambda v: ', '.join('%s (%s)' % (e['name'], e['source']) for e in rows if e['verdict'] == v)
+    names = lambda v: ', '.join('%s (%s)' % ('(no name)' if re.search(r'(^|\.):?\d+$|^\$', e['name']) else e['name'], e['source']) for e in rows if e['verdict'] == v)
     x = c.get('contradicting_assumptions')
     if x:
         useless = True
@@ -175,7 +175,7 @@ def results(c, run, only=None):
                                                'NOT reached in %s; this does not mean that it is impossible' % x.get('searched')))
     if run:
         s = {'PASS': 'PASS', 'FAIL': 'FAIL', 'TIMEOUT': 'no result in %d s, then stopped' % run['seconds'], 'UNKNOWN': 'UNKNOWN: neither a proof nor a failure' + (' within its depth of %s steps' % run['depth'] if isinstance(run.get('depth'), int) else '')}.get(run['status'], run['status'])
-        n = {'bmc': 'no failure in the first %s steps, not a proof' % run['depth'], 'cover': 'cover statements only', 'live': 'supposes the other assertions'}.get(run['mode']) if run['status'] == 'PASS' else None
+        n = {'bmc': 'no failure in the first %s steps, not a proof' % (run['depth'] if isinstance(run['depth'], int) else 'default number of'), 'cover': 'cover statements only', 'live': 'supposes the other assertions'}.get(run['mode']) if run['status'] == 'PASS' else None
         r.append(wrap('Run of the file as it is (mode %s, %s): %s%s%s' % (run['mode'], ', '.join(run['engines']), s, ' in %.0f s' % run['seconds'] if run['status'] in ('PASS', 'FAIL') else '', ' (%s)' % n if n else ''), 4, '  '))
         steps = [e['step'] for e in rows if e['verdict'] == 'fails' and 'step' in e]
         if run['status'] in ('PASS', 'UNKNOWN') and run['mode'] in ('bmc', 'prove') and isinstance(run.get('depth'), int) and steps and min(steps) >= run['depth']:
@@ -232,6 +232,9 @@ def why(c, run, times):
         slow = s and run and isinstance(run.get('depth'), int) and min(s) + 1 < run['depth']
         r.append(wrap('OPEN does not mean correct%s. %s' % (': ' + ', '.join(t) if t else '', 'The search did not reach the depth of the file: more time (--timeout) or a smaller design is needed.' if slow else
                                                          'A real failure can be later: a greater depth may show it.')))
+    if not r and run and run['mode'] == 'prove' and run['status'] == 'UNKNOWN':
+        return [wrap('Each assertion has a result here, but the run of the file is UNKNOWN: its own induction does not succeed, which often comes from an assertion about a state that is never reached '
+                     '(see part a).', 4, '  ')]
     return r or ['  Nothing: each assertion has a result.' if rows else '  Nothing.']
 
 

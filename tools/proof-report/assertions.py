@@ -298,6 +298,26 @@ def check_assertions(a, job, v, env, res):
             trigger[x] = c
         elif who[x][0] == 'assert' and cells[x]['connections']['EN'] not in (['1'], ['0']):
             trigger[x] = None                      # an immediate assertion: the condition around it
+    def guard(x):
+        """g if the assertion is a register of !g || y: an assert statement inside of an if of a clocked process (GHDL)"""
+        def driven(b, types):
+            c = cells.get(net.drv.get(b))
+            return c['connections'] if c and c['type'] in types and len(c['connections']['A' if 'A' in c['connections'] else 'D']) == 1 else None
+        register = driven(cells[x]['connections']['A'][0], ('$dff',))
+        inner = register and driven(register['D'][0], ('$or', '$logic_or'))
+        if inner:
+            n = [driven(inner[p][0], ('$not', '$logic_not')) for p in ('A', 'B')]
+            if bool(n[0]) != bool(n[1]):
+                return (n[0] or n[1])['A'][0]
+        return None
+
+    # the bit which tells when an immediate assertion is looked at
+    when = {x: cells[x]['connections']['EN'][0] for x, c in trigger.items() if c is None}
+    for x in names:
+        if not trigger.get(x) and x not in when and who[x][0] == 'assert' and cells[x]['connections']['EN'] == ['1']:
+            g = guard(x)
+            if g is not None:
+                trigger[x], when[x] = None, g
     # a plain implication `a -> b` has no cover statement for its left side: say so
     unknown = {}
     for x in [x for x in names if not trigger.get(x)]:
@@ -337,7 +357,7 @@ def check_assertions(a, job, v, env, res):
             alive(x, depth)
         for t, c in trigger.items():
             if c is None:
-                x.check('on_' + t, '$cover', cells[t]['connections']['EN'][0])
+                x.check('on_' + t, '$cover', when[t])
         if not x.kinds().get('cover'):
             done['cover'] = ({}, None)
             return
@@ -474,7 +494,7 @@ def check_assertions(a, job, v, env, res):
         y.remove('assert', 'live', 'fair', 'cover')
         for x in left:
             c = cells[trigger[x]]['connections'] if trigger[x] else None
-            b = y.op('$act$' + x, '$logic_and', c['A'], c['EN']) if c else cells[x]['connections']['EN'][0]
+            b = y.op('$act$' + x, '$logic_and', c['A'], c['EN']) if c else when[x]
             y.check('never_' + x, '$assert', y.op('$not$' + x, '$not', [b]))
         y.write(path('never.json'))
         r = run(job, v, env, 'never', dict(multi, mode='prove', vcd='off'), ['abc --keep-going pdr -T %d' % min(limit, a.get('_never', limit))], [read(path('never.json'))], min(limit, a.get('_never', limit)) + 5)

@@ -34,7 +34,10 @@ architecture plum of quince is
   signal lemon : std_logic := '0';
 begin
   process (tick) begin
-    if rising_edge(tick) then basket <= apple; lemon <= not apple; end if;
+    if rising_edge(tick) then
+      basket <= apple; lemon <= not apple;
+      if basket = '1' and lemon = '1' then assert apple = '1'; end if;
+    end if;
   end process;
   melon <= basket;
   -- psl default clock is rising_edge(tick);
@@ -82,7 +85,9 @@ if subprocess.run(['yosys', '-q', '-m', 'ghdl', '-p', 'help ghdl'], stdout=subpr
 else:
     r = report(VHDL, 'quince.sby', '--gaps', '0')
     check('VHDL: exit code', r.returncode == 0, r.stdout)
-    check('VHDL: the implication which checks nothing is named', 'nothing is checked: hollow' in r.stdout, r.stdout)
+    said = ' '.join(r.stdout.split())
+    check('VHDL: the assertions which check nothing are named', 'nothing is checked: (no name) (quince.vhd' in said and 'hollow (quince.vhd' in said, r.stdout)
+    check('VHDL: the assert statement in a branch which is never taken is not called proven', 'proven    (no name)' not in r.stdout, r.stdout)
 
 print('%d wrong' % wrong)
 sys.exit(1 if wrong else 0)
