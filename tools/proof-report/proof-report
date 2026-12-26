@@ -27,8 +27,19 @@ def main():
         if not p:
             sys.exit('proof-report: %s is not found' % t)
         tools[t] = os.path.abspath(p)
+    if a.get('workdir'):
+        try:
+            os.makedirs(a['workdir'], exist_ok=True)
+        except OSError as e:
+            sys.exit('proof-report: --workdir: %s' % e)
     core.setup(tools, a.pop('workdir', None) or tempfile.mkdtemp(prefix='proof-report_'), a.get('jobs') or min(8, os.cpu_count() or 1))
-    say = lambda t: print(t, flush=True)
+    def say(t):
+        try:
+            print(t, flush=True)
+        except BrokenPipeError:     # nobody reads any more, as after `| head`: stop the proofs
+            os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+            for j in list(core.JOBS.values()):
+                j.stop = True
     job = []
     signal.signal(signal.SIGINT, lambda *_: [setattr(j, 'stop', True) for j in core.JOBS.values()] and print('stopping ...', file=sys.stderr))
     try:
@@ -39,8 +50,8 @@ def main():
         pass
     for k in ('error', 'tool_error', 'stopped'):
         if job.result.get(k):
-            print('%s: %s' % (k, job.result[k]))
-    print('Details: %s' % job.dir)
+            say('%s: %s' % (k, job.result[k]))
+    say('Details: %s' % job.dir)
     return 1 if any(job.result.get(k) for k in ('error', 'tool_error', 'stopped')) else 0
 
 

@@ -508,7 +508,7 @@ def start_report(kind, function, a):
 
 def setup(tools, scratch, jobs):
     """TOOLS: paths of yosys and sby.  SCRATCH: folder for the files of the runs."""
-    CFG.update(tools=tools, scratch=os.path.abspath(scratch), home=os.path.expanduser('~'), slots=Slots(jobs), jobs=jobs, max_jobs=jobs, known={})
+    CFG.update(tools=tools, scratch=os.path.abspath(scratch), home=os.path.expanduser('~'), slots=Slots(jobs), jobs=jobs, max_jobs=max(jobs, os.cpu_count() or 1), known={})
 
 
 def version(name=None):

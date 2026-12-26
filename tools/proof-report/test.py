@@ -80,6 +80,21 @@ check('the assertion which checks nothing is named', 'nothing is checked: over' 
 check('the other one is proven', 'proven    fits' in r.stdout, r.stdout)
 check('a gap is found', 'WHAT NO ASSERTION NOTICES' in r.stdout and 'nothing notices' in r.stdout, r.stdout)
 
+with tempfile.TemporaryDirectory() as d:
+    for n, t in VERILOG.items():
+        open(os.path.join(d, n), 'w').write(t)
+    p = subprocess.Popen([sys.executable, os.path.join(HERE, 'proof-report'), 'stall.sby', '--workdir', os.path.join(d, 'runs')], cwd=d,
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+    p.stdout.readline()
+    p.stdout.close()        # like `| head -1`
+    try:
+        said = p.stderr.read()
+        p.wait(timeout=300)
+    except subprocess.TimeoutExpired:
+        p.kill()
+        said = 'it did not end'
+    check('the report ends without a traceback if nobody reads it', p.returncode is not None and p.returncode >= 0 and 'Traceback' not in said, said)
+
 if subprocess.run(['yosys', '-q', '-m', 'ghdl', '-p', 'help ghdl'], stdout=subprocess.PIPE, stderr=subprocess.PIPE).returncode:
     print('skip  VHDL: no ghdl plugin')
 else:
