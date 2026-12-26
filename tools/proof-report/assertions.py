@@ -570,7 +570,7 @@ def check_assertions(a, job, v, env, res):
         if t and t in hit:
             e['first_triggered_in_step'] = hit[t]
         elif t is None and 'on_' + x in hit:
-            e['first_examined_in_step'] = hit['on_' + x]
+            e['first_triggered_in_step' if x in told else 'first_examined_in_step'] = hit['on_' + x]
         if x in unknown and verdict in ('proven', 'open', 'live_holds'):
             e['trigger'] = unknown[x]
         if v.get('async_abort_wrong') and re.search(r'\basync_abort\b', statement(src(x), folders), re.I):
