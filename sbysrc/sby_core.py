@@ -16,7 +16,7 @@
 # OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 #
 
-import os, re, sys, getopt, shlex, signal, platform, click
+import os, re, sys, getopt, shlex, signal, platform, click, json
 import time
 if os.name == "posix":
     import resource, fcntl
@@ -731,6 +731,7 @@ class SbySummary:
     def __init__(self, task):
         self.task = task
         self.timing = []
+        self.vacuity = []
         self.lines = []
 
         self.engine_summaries = {}
@@ -846,6 +847,8 @@ class SbySummary:
         omitted_excess = False
         for line in self.timing:
             yield line
+
+        yield from self.vacuity
 
         for engine_idx, engine_cmd in self.task.engine_list():
             engine_cmd = ' '.join(engine_cmd)
@@ -1009,6 +1012,8 @@ class SbyTask(SbyConfig):
         self.total_clock_time = 0
         self.expect = list()
         self.design = None
+        self.vacuity_pending = False
+        self.vacuity_result = None
         # these are used even if there is an error in the configuration
         self.opt_mode = None
         self.opt_wait = False
@@ -1571,6 +1576,15 @@ class SbyTask(SbyConfig):
 
         self.handle_bool_option("assume_early", True)
 
+        self.handle_str_option("vacuity", "off")
+        if self.opt_vacuity not in ("off", "on", "error"):
+            self.error(f"Invalid value '{self.opt_vacuity}' for vacuity option.")
+        if self.opt_vacuity != "off":
+            self.handle_int_option("vacuity_depth", 20)
+            self.handle_int_option("vacuity_timeout", 60)
+        else:
+            self.used_options.update(("vacuity_depth", "vacuity_timeout"))
+
         if self.opt_mode == "cover":
             self.handle_bool_option("cover_assert", False)
 
@@ -1646,11 +1660,84 @@ class SbyTask(SbyConfig):
         else:
             assert False
 
+        if self.opt_vacuity != "off":
+            self.setup_vacuity()
+
         for opt in self.options.keys():
             if opt not in self.used_options:
                 self.error(f"Unused option: {opt}")
 
+    def setup_vacuity(self):
+        if self.opt_mode not in ("bmc", "prove", "live"):
+            self.log(f"vacuity: not examined in mode {self.opt_mode}")
+            return
+
+        import sby_vacuity
+        vacdir = f"{self.workdir}/vacuity"
+        os.makedirs(vacdir, exist_ok=True)
+        with open(f"{vacdir}/design.ys", "w") as f:
+            print("read_rtlil ../model/design.il", file=f)
+            print("proc", file=f)
+            print("delete */t:$print", file=f)
+            print("flatten", file=f)
+            print("write_json design.json", file=f)
+        with open(f"{vacdir}/arguments.json", "w") as f:
+            json.dump(dict(
+                dir=os.path.abspath(vacdir), sby=os.path.abspath(sys.argv[0]),
+                exe_paths={k: self.exe_paths[k] for k in ("yosys", "abc", "smtbmc", "witness")},
+                depth=self.opt_vacuity_depth, timeout=self.opt_vacuity_timeout,
+                multiclock=self.opt_multiclock), f)
+
+        quoted = shlex.quote(vacdir)
+        proc = SbyProc(
+            self,
+            "vacuity",
+            self.model("base"),
+            f"cd {quoted}; {self.exe_paths['yosys']} -ql design.log design.ys && "
+            f"{shlex.quote(sys.executable)} {shlex.quote(os.path.abspath(sby_vacuity.__file__))} arguments.json",
+            logfile=open(f"{vacdir}/logfile.txt", "w"),
+        )
+        proc.checkretcode = False
+        # the engines must not stop this when they know the result
+        proc.wait = True
+        self.vacuity_pending = True
+
+        def vacuity_callback(retcode):
+            try:
+                with open(f"{vacdir}/result.json") as f:
+                    self.vacuity_result = json.load(f)
+            except (OSError, ValueError):
+                self.log("vacuity: the search failed, see vacuity/logfile.txt")
+
+        proc.register_exit_callback(vacuity_callback)
+
+    def apply_vacuity(self):
+        """The lines for the summary, and with 'vacuity error' the status."""
+        if not getattr(self, "vacuity_pending", False):
+            return
+
+        import sby_vacuity
+        items = self.vacuity_result
+        if items is None:
+            self.summary.vacuity = ["vacuity: NOT CHECKED, the search did not finish"]
+            results = {"not checked"}
+        else:
+            self.summary.vacuity = sby_vacuity.report(items, self.opt_vacuity_depth)
+            results = {item["result"] for item in items}
+
+        if self.opt_vacuity == "error" and self.status == "PASS":
+            if results & {"never", "constant"}:
+                self.status = "FAIL"
+            elif results & {"not reached", "not checked"}:
+                self.status = "UNKNOWN"
+            if self.status != "PASS":
+                self.summary.vacuity.append(f"vacuity: {self.status} instead of PASS because of 'vacuity error'")
+                if hasattr(self, "status_db"):
+                    self.status_db.set_task_status(self.status)
+
     def summarize(self):
+        self.apply_vacuity()
+
         total_clock_time = int(monotonic() - self.start_clock_time)
         self.total_clock_time = total_clock_time
 

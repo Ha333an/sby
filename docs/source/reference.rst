@@ -236,6 +236,42 @@ options are:
 | ``cover_assert``  | ``cover``  | Check for assertion properties during ``cover`` mode.   |
 |                   |            | Values: ``on``, ``off``. Default: ``off``               |
 +-------------------+------------+---------------------------------------------------------+
+| ``vacuity``       | ``bmc``,   | Search assertions whose condition is never true, such   |
+|                   | ``prove``, | as the left side of an implication, and name them in    |
+|                   | ``live``   | the summary. ``error``: a passing task fails for a      |
+|                   |            | condition which can never be true, and is unknown for   |
+|                   |            | one which is only not reached. See :ref:`vacuity`.      |
+|                   |            | Values: ``off``, ``on``, ``error``. Default: ``off``    |
++-------------------+------------+---------------------------------------------------------+
+| ``vacuity_depth`` | ``bmc``,   | Steps searched for a condition. Default: ``20``         |
+|                   | ``prove``, |                                                         |
+|                   | ``live``   |                                                         |
++-------------------+------------+---------------------------------------------------------+
+| ``vacuity_timeout`` | ``bmc``,   | Seconds for each search. Default: ``60``                |
+|                   | ``prove``, |                                                         |
+|                   | ``live``   |                                                         |
++-------------------+------------+---------------------------------------------------------+
+
+.. _vacuity:
+
+Assertions which check nothing
+------------------------------
+
+An assertion passes trivially if its condition is never true. With
+``vacuity on`` SBY searches the condition of each assertion: the left side of
+an implication in PSL (GHDL) and of ``|->`` and ``|=>``, or the ``if`` around
+an immediate assertion.
+
+.. code-block:: text
+
+   vacuity: 3 assertions, 1 with a reachable condition, 0 without a condition to examine, 2 which may check nothing:
+     ruled_out at orchard.sv:12.5-12.40: its condition can never be true, because of the assumptions
+     slow at orchard.sv:13.5-13.38: its condition is not reached within 20 steps (NOT proven impossible)
+
+Only a condition proven by ``abc pdr`` to be never true is called impossible.
+Assertions without a condition, like ``assert (pears <= 5)``, are only counted.
+A ``report`` or ``assert`` statement inside a VHDL process has its condition
+folded into the expression and counts as one without a condition.
 
 Cancelledby section
 -------------------

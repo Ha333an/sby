@@ -1,0 +1,50 @@
+[tasks]
+warn
+error
+clean
+contra
+off
+
+[options]
+mode prove
+warn: vacuity on
+error: vacuity error
+error: expect fail
+clean: vacuity error
+contra: vacuity on
+contra: expect error
+
+[engines]
+smtbmc yices
+
+[script]
+clean: read -define CLEAN
+contra: read -define CONTRA
+read -formal vacuity.sv
+prep -top orchard
+
+[file vacuity.sv]
+module basket(input tick, input [2:0] pears);
+  always @(posedge tick) if (pears == 3) melon: assert (pears != 0);
+endmodule
+module orchard(input tick, input apple, input wipe);
+  basket kiwi(tick, pears);
+  reg [2:0] pears = 0;
+  always @(posedge tick)
+    if (wipe) pears <= 0;
+    else if (apple) pears <= pears == 5 ? 0 : pears + 1;
+
+  always @(posedge tick) begin
+    assume (!(wipe && apple));
+    pears_fit: assert (pears <= 5);
+    if (pears == 2) mango_seen: assert (!wipe || !apple);
+`ifndef CLEAN
+    if (pears == 7) never_seven: assert (!apple);
+    if (wipe && apple) ruled_out: assert (pears == 0);
+`endif
+`ifdef CONTRA
+    assume (apple);
+    assume (!apple);
+`endif
+  end
+endmodule
