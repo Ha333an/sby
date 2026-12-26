@@ -631,7 +631,7 @@ def design_cells(d, files):
         seen = set(d.m['cells'])
     else:
         raise ValueError('the top module has no outputs, so the logic of the design cannot be told from the logic of the assertions: '
-                         'give `files`, a regular expression for the source files of the design')
+                         'use --files with a regular expression for the source files of the design')
     ok = [n for n in seen if not kind(d.m['cells'][n]) and d.m['cells'][n]['type'] not in ANY + ('$initstate',)]
     if files:
         f = re.compile(files)

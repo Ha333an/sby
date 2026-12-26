@@ -95,6 +95,23 @@ with tempfile.TemporaryDirectory() as d:
         said = 'it did not end'
     check('the report ends without a traceback if nobody reads it', p.returncode is not None and p.returncode >= 0 and 'Traceback' not in said, said)
 
+HARD = {'fig.sv': '''module fig(input tick, input [31:0] apple, input [31:0] pears);
+  reg [2:0] crate = 0;
+  always @(posedge tick) crate <= crate == 5 ? 0 : crate + 1;
+  wire [63:0] plum = {32'b0, apple} * {32'b0, pears};
+  wire [63:0] kiwi = ({32'b0, pears} * {32'b0, apple[31:16]} << 16) + {32'b0, pears} * {48'b0, apple[15:0]};
+  always @(posedge tick) begin
+    easy: assert (crate <= 5);
+    same: assert (plum == kiwi);
+  end
+endmodule
+''', 'fig.sby': VERILOG['stall.sby'].replace('stall', 'fig')}
+
+r = report(HARD, 'fig.sby', '--timeout', '10', '--gaps', '0')
+said = ' '.join(r.stdout.split())
+check('a proof which does not end: the slow assertion is named', r.returncode == 0 and 'same (fig.sv' in said and 'too slow' in said, r.stdout)
+check('the other one is proven alone', 'proven easy' in said, r.stdout)
+
 if subprocess.run(['yosys', '-q', '-m', 'ghdl', '-p', 'help ghdl'], stdout=subprocess.PIPE, stderr=subprocess.PIPE).returncode:
     print('skip  VHDL: no ghdl plugin')
 else:

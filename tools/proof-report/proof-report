@@ -15,6 +15,7 @@ def main():
     ap.add_argument('--gaps', type=int, help='how many gaps are shown, default 8; 0: do not search them')
     ap.add_argument('--number', type=int, help='how many small errors are tried in the search for gaps, default 60')
     ap.add_argument('--ranges', action='store_const', const=True, help='VHDL: also search values outside of their range and indexes outside of an array, where a simulation would stop')
+    ap.add_argument('--files', help='regular expression for the source files of the design, if they cannot be told from the ones of the assertions')
     ap.add_argument('--yosys', help='default: yosys from PATH')
     ap.add_argument('--sby', help='default: sby from PATH')
     ap.add_argument('--workdir', help='folder for the files of the runs, default a new one in the folder for temporary files')

@@ -228,6 +228,8 @@ def assertion_gaps(a, job, v, env, res):
     rows = json.load(open(m['all_changes']))
     for e in rows:
         e['key'] = key(e, line)
+    # with `files` the lines of the assertions can be among the ones of the design: they are no gaps
+    rows = [e for e in rows if not re.search(r'\b(assert|assume|cover|restrict)\b\s*(final\s*)?(\(|property\b|always\b)', line(e) or '')]
     vhdl = bool(re.search(r'^\s*ghdl\s', core.text_of(os.path.join(job.dir, 'design.ys')), re.M))
     group = collections.OrderedDict()
     for e in rows:
@@ -292,6 +294,8 @@ def assertion_gaps(a, job, v, env, res):
             w = '%s: nothing notices if %s %s instead of %s' % (s, 'bits %s become' % x['bits'] if 'bits' in x else 'it becomes', x['changed_design'], x['design'])
             if x.get('with'):
                 w += (' in the step after ' if reg else ' with ') + ', '.join('%s = %s' % y for y in x['with'].items())
+        if all(y['class'] == 'effect_not_checked' for y in miss):
+            w += '. It was not decided whether this changes an output at all'
         c['what'], c['not_noticed'] = w, len(miss)
         c['source'], c['line'] = (e['source'] or [None])[0], t
         if x and x.get('proposal'):
@@ -321,7 +325,7 @@ def assertion_gaps(a, job, v, env, res):
             and not bits & set(x['bits'])]
     if rest:
         res['registers_without_a_change'] = rest[:40]
-        att.append('%d register(s) not part of the sample, so nothing is known about them: raise number' % len(rest))
+        att.append('%d register(s) not part of the sample, so nothing is known about them: raise --number' % len(rest))
     if old:
         now = {json.dumps(e['key']): e for e in rows}
         z = collections.defaultdict(list)

@@ -241,10 +241,11 @@ def why(c, run, times):
 def missing(g, most):
     m, r = g.get('mutation_check', {}), []
     k = m.get('classes', {})
-    r.append(wrap('%d small errors were put into the design, one at a time. %d were noticed by an assertion, %d were not although they change an output%s%s. This is a sample: it shows gaps, '
-                  'not how much is verified.' % (m.get('changes', {}).get('made', 0), k.get('noticed', 0), k.get('missed', 0), ', %d do not change any output' % k['no_effect'] if k.get('no_effect') else '',
-                                                 ', %d without a clear result' % sum(k.get(x, 0) for x in ('effect_not_checked', 'unknown', 'timeout', 'tool_error', 'not_run'))
-                                                 if any(k.get(x) for x in ('effect_not_checked', 'unknown', 'timeout', 'tool_error', 'not_run')) else '')))
+    r.append(wrap('%d small errors were put into the design, one at a time. %d were noticed by an assertion, %d were not although they change an output%s%s%s. This is a sample: it shows gaps, '
+                  'not how much is verified.' % (m.get('changes', {}).get('made', 0), k.get('noticed', 0), k.get('missed', 0), ', %d were not noticed and it was not decided whether they change an output' % k['effect_not_checked'] if k.get('effect_not_checked') else '',
+                                                 ', %d do not change any output' % k['no_effect'] if k.get('no_effect') else '',
+                                                 ', %d without a clear result' % sum(k.get(x, 0) for x in ('unknown', 'timeout', 'tool_error', 'not_run'))
+                                                 if any(k.get(x) for x in ('unknown', 'timeout', 'tool_error', 'not_run')) else '')))
     l = g.get('gaps', [])
     for i, x in enumerate(l[:most]):
         c = x['cases'][0]

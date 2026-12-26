@@ -22,6 +22,7 @@ Python 3.9 or later. VHDL with PSL needs GHDL and the ghdl-yosys-plugin.
 | `--timeout S` | seconds for the run of the file, default 120 |
 | `--jobs N` | processors, default up to 8 |
 | `--workdir DIR` | keep the files of the runs in DIR |
+| `--files REGEX` | source files of the design, if the report asks for it |
 | `--yosys`, `--sby` | the tools, default the ones in `PATH` |
 | `--ranges` | VHDL: values outside of their range; needs a GHDL with `--assert-range` |
 

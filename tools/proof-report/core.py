@@ -1,10 +1,10 @@
 """What the report modules need: the tools, the processors, the processes and reading the results of SBY."""
 import collections, json, os, re, signal, subprocess, sys, tempfile, threading, time, traceback
-import analysis, assertions, gaps, loops, ranges
+import analysis, assertions, gaps, loops, progress, ranges
 import report as report_
 
 CFG, JOBS = {}, {}
-analysis.core = ranges.core = gaps.core = assertions.core = loops.core = report_.core = sys.modules[__name__]
+analysis.core = ranges.core = gaps.core = assertions.core = loops.core = progress.core = report_.core = sys.modules[__name__]
 
 
 ANSI = re.compile(r'\x1b\[[0-9;]*m')
