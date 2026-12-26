@@ -46,3 +46,7 @@ SBY is part of the [Tabby CAD Suite](https://www.yosyshq.com/tabby-cad-datasheet
 Make sure to get a Tabby CAD Suite Evaluation License for extensive SystemVerilog Assertion (SVA) support, as well as industry-grade SystemVerilog and VHDL parsers!
 
 For more information about the difference between Tabby CAD Suite and the OSS CAD Suite, please visit https://www.yosyshq.com/tabby-cad-datasheet.
+
+## Tools
+
+* [tools/proof-report](tools/proof-report): one short report about the assertions of a `.sby` file: which ones check nothing, what is proven or open, and which changes of the design no assertion notices.

@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""Tests of proof-report: python3 tools/proof-report/test.py.  The tools have to be in PATH; VHDL is tested if Yosys has the ghdl plugin."""
+import os, subprocess, sys, tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+VERILOG = {'stall.sv': '''module stall(input tick, input apple, input wipe, output reg [2:0] fig);
+  initial fig = 0;
+  always @(posedge tick)
+    if (wipe) fig <= 0;
+    else if (apple) fig <= fig == 5 ? 0 : fig + 1;
+  reg plum = 0;
+  always @(posedge tick) plum <= fig == 4;
+  always @(posedge tick) begin
+    fits: assert (fig <= 5);
+    if (fig == 7) over: assert (!apple);
+  end
+endmodule
+''', 'stall.sby': '''[options]
+mode prove
+[engines]
+smtbmc yices
+[script]
+read -formal stall.sv
+prep -top stall
+[files]
+stall.sv
+'''}
+
+VHDL = {'quince.vhd': '''library ieee; use ieee.std_logic_1164.all;
+entity quince is port (tick, apple : in std_logic; melon : out std_logic); end;
+architecture plum of quince is
+  signal basket : std_logic := '0';
+  signal lemon : std_logic := '0';
+begin
+  process (tick) begin
+    if rising_edge(tick) then basket <= apple; lemon <= not apple; end if;
+  end process;
+  melon <= basket;
+  -- psl default clock is rising_edge(tick);
+  -- psl trails : assert always apple -> next melon = '1';
+  -- psl hollow : assert always (basket = '1' and lemon = '1') -> next melon = '1';
+end;
+''', 'quince.sby': '''[options]
+mode prove
+[engines]
+smtbmc yices
+[script]
+ghdl --std=08 -fpsl quince.vhd -e quince
+prep -top quince
+[files]
+quince.vhd
+'''}
+
+wrong = 0
+
+
+def report(files, name, *options):
+    with tempfile.TemporaryDirectory() as d:
+        for n, t in files.items():
+            open(os.path.join(d, n), 'w').write(t)
+        return subprocess.run([sys.executable, os.path.join(HERE, 'proof-report'), name, '--workdir', os.path.join(d, 'runs')] + list(options),
+                              cwd=d, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True, timeout=600)
+
+
+def check(what, ok, output):
+    global wrong
+    wrong += not ok
+    print('%-5s %s' % ('ok' if ok else 'WRONG', what))
+    if not ok:
+        print(output)
+
+
+r = report(VERILOG, 'stall.sby', '--gaps', '3', '--number', '20')
+check('SystemVerilog: exit code', r.returncode == 0, r.stdout)
+check('the assertion which checks nothing is named', 'nothing is checked: over' in r.stdout, r.stdout)
+check('the other one is proven', 'proven    fits' in r.stdout, r.stdout)
+check('a gap is found', 'WHAT NO ASSERTION NOTICES' in r.stdout and 'nothing notices' in r.stdout, r.stdout)
+
+if subprocess.run(['yosys', '-q', '-m', 'ghdl', '-p', 'help ghdl'], stdout=subprocess.PIPE, stderr=subprocess.PIPE).returncode:
+    print('skip  VHDL: no ghdl plugin')
+else:
+    r = report(VHDL, 'quince.sby', '--gaps', '0')
+    check('VHDL: exit code', r.returncode == 0, r.stdout)
+    check('VHDL: the implication which checks nothing is named', 'nothing is checked: hollow' in r.stdout, r.stdout)
+
+print('%d wrong' % wrong)
+sys.exit(1 if wrong else 0)

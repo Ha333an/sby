@@ -1,0 +1,48 @@
+#!/usr/bin/env python3
+"""proof-report FILE.sby [task]: one short report: can the result be trusted, the result of each assertion, what is open, what no assertion notices."""
+import argparse, os, shutil, signal, sys, tempfile
+HERE = os.path.dirname(os.path.realpath(__file__))
+sys.path.insert(0, HERE)
+sys.dont_write_bytecode = True
+import core
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument('file')
+    ap.add_argument('task', nargs='?')
+    ap.add_argument('--timeout', type=int, help='seconds for the run of the file, default 120')
+    ap.add_argument('--gaps', type=int, help='how many gaps are shown, default 8; 0: do not search them')
+    ap.add_argument('--number', type=int, help='how many small errors are tried in the search for gaps, default 60')
+    ap.add_argument('--ranges', action='store_const', const=True, help='VHDL: also search values outside of their range and indexes outside of an array, where a simulation would stop')
+    ap.add_argument('--yosys', help='default: yosys from PATH')
+    ap.add_argument('--sby', help='default: sby from PATH')
+    ap.add_argument('--workdir', help='folder for the files of the runs, default a new one in the folder for temporary files')
+    ap.add_argument('--jobs', type=int, help='processors, default 8')
+    a = {k: x for k, x in vars(ap.parse_args()).items() if x is not None}
+    a['file'] = os.path.abspath(a['file'])
+    tools = {}
+    for t in ('yosys', 'sby'):
+        p = shutil.which(a.pop(t, t))
+        if not p:
+            sys.exit('proof-report: %s is not found' % t)
+        tools[t] = os.path.abspath(p)
+    core.setup(tools, a.pop('workdir', None) or tempfile.mkdtemp(prefix='proof-report_'), a.get('jobs') or min(8, os.cpu_count() or 1))
+    say = lambda t: print(t, flush=True)
+    job = []
+    signal.signal(signal.SIGINT, lambda *_: [setattr(j, 'stop', True) for j in core.JOBS.values()] and print('stopping ...', file=sys.stderr))
+    try:
+        job = core.run_report(a, say)
+    except ValueError as e:
+        sys.exit('proof-report: %s' % e)
+    while not job.done.wait(1):
+        pass
+    for k in ('error', 'tool_error', 'stopped'):
+        if job.result.get(k):
+            print('%s: %s' % (k, job.result[k]))
+    print('Details: %s' % job.dir)
+    return 1 if any(job.result.get(k) for k in ('error', 'tool_error', 'stopped')) else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
