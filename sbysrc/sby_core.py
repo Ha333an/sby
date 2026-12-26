@@ -1686,7 +1686,7 @@ class SbyTask(SbyConfig):
                 dir=os.path.abspath(vacdir), sby=os.path.abspath(sys.argv[0]),
                 exe_paths={k: self.exe_paths[k] for k in ("yosys", "abc", "smtbmc", "witness")},
                 depth=self.opt_vacuity_depth, timeout=self.opt_vacuity_timeout,
-                multiclock=self.opt_multiclock), f)
+                multiclock=self.opt_multiclock, mode=self.opt_mode), f)
 
         quoted = shlex.quote(vacdir)
         proc = SbyProc(

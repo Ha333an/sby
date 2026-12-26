@@ -1,0 +1,37 @@
+[tasks]
+prove
+live
+
+[options]
+prove: mode prove
+live: mode live
+vacuity on
+
+[engines]
+prove: smtbmc yices
+live: aiger suprove
+
+[script]
+plugin -i ghdl
+ghdl --std=08 -fpsl quince.vhd -e quince
+prep -top quince
+
+[file quince.vhd]
+library ieee; use ieee.std_logic_1164.all;
+entity quince is port (tick, apple : in std_logic; melon : out std_logic); end;
+architecture plum of quince is
+  signal basket : std_logic := '0';
+  signal lemon : std_logic := '0';
+begin
+  process (tick) begin
+    if rising_edge(tick) then
+      basket <= apple;
+      lemon <= not apple;
+      if basket = '1' and lemon = '1' then assert apple = '1'; end if;
+    end if;
+  end process;
+  melon <= basket;
+  -- psl default clock is rising_edge(tick);
+  -- psl assert always (basket = '1' and lemon = '1') -> melon = '0';
+  -- psl stall : assert always (basket = '1' and lemon = '1') -> eventually! apple = '1';
+end;

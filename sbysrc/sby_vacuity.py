@@ -19,6 +19,8 @@ The condition of an assertion is, in this order:
   - the cover statement NAME.cover which GHDL adds for an implication
   - the enable signal (if, case, or the sequence before |-> and |=>)
   - x in the form !(x && !y), which read_slang uses for x |-> y
+  - g in the registered form !g || y, which GHDL builds for an assert statement
+    inside of an if or case of a clocked process
 Other assertions have no condition. They are counted, not examined.
 
 A cover run of SBY searches the conditions up to a depth. For the ones which
@@ -27,6 +29,10 @@ are reported as impossible.
 """
 
 import copy, json, os, re, sqlite3, subprocess, sys
+
+def unnamed(name):
+    """GHDL calls statements without a label :12"""
+    return re.search(r"(^|\.|\$):\d+$", name) is not None
 
 def flavor(cell):
     if cell["type"] == "$check":
@@ -71,9 +77,33 @@ class Netlist:
             return [cell["connections"][p][0] for p in ("A", "B") if p in cell["connections"]]
         return None
 
+    def cover_of(self, name, cell):
+        if not unnamed(name):
+            return self.cells.get(name + ".cover")
+        # the cover statement of an unnamed one has its own number, but the same place
+        place = cell.get("attributes", {}).get("src")
+        for other, cover in self.cells.items():
+            if (place and unnamed(other) and flavor(cover) == "cover"
+                    and other.rsplit(":", 1)[0] == name.rsplit(":", 1)[0]
+                    and cover.get("attributes", {}).get("src") == place):
+                return cover
+        return None
+
+    def guard(self, bit):
+        """g if BIT is a register of !g || y"""
+        register = self.drivers.get(bit)
+        if not register or register["type"] != "$dff" or len(register["connections"]["D"]) != 1:
+            return None
+        inner = self.operand(register["connections"]["D"][0], ("$or", "$logic_or"))
+        if inner:
+            negated = [self.operand(x, ("$not", "$logic_not")) for x in inner]
+            if bool(negated[0]) != bool(negated[1]):
+                return (negated[0] or negated[1])[0]
+        return None
+
     def condition(self, name, cell):
         """(cell which tells when, its condition as a bit), or None"""
-        cover = self.cells.get(name + ".cover")
+        cover = self.cover_of(name, cell)
         if cover and flavor(cover) == "cover":
             a, en = cover["connections"]["A"][0], cover["connections"]["EN"][0]
             return cover, a if en == "1" else self.gate("$logic_and", a, en)
@@ -86,6 +116,9 @@ class Netlist:
             for x, not_y in (inner, inner[::-1]):
                 if self.operand(not_y, ("$logic_not",)) and not self.operand(x, ("$logic_not",)):
                     return cell, x
+        guard = self.guard(a)
+        if guard is not None:
+            return cell, guard
         return None
 
 def check_cell(like, kind, bit):
@@ -101,7 +134,7 @@ def check_cell(like, kind, bit):
     cell["connections"]["EN"] = ["1"]
     return cell
 
-def analyse(design):
+def analyse(design, mode="prove"):
     """The netlist without statements except the assumptions, and the assertions of the design."""
     netlist = Netlist(design)
     found = []
@@ -109,7 +142,12 @@ def analyse(design):
         if flavor(cell) != "assert":
             continue
         item = {"name": name, "src": cell.get("attributes", {}).get("src", ""), "result": None}
-        if cell["connections"]["EN"] == ["0"] or cell["connections"]["A"] == ["1"]:
+        # for eventually! and friends GHDL adds NAME.live, the assertion itself is then constant
+        live = netlist.cells.get(name + ".live", {})
+        live = flavor(live) == "live" if live else False
+        if live and mode != "live":
+            continue
+        if cell["connections"]["EN"] == ["0"] or cell["connections"]["A"] == ["1"] and not live:
             item["result"] = "constant"
         else:
             condition = netlist.condition(name, cell)
@@ -187,7 +225,7 @@ class Search:
 
     def run(self):
         with open(os.path.join(self.dir, "design.json"), errors="replace") as f:
-            netlist, found = analyse(json.load(f))
+            netlist, found = analyse(json.load(f), self.args["mode"])
         todo = [(i, item) for i, item in enumerate(found) if item["result"] is None]
         if todo:
             complete, hit = self.reached(netlist, todo, "cover")
@@ -219,7 +257,7 @@ def report(items, depth):
         if item["result"] not in texts:
             continue
         name = item["name"]
-        if name.startswith("$") or "_witness_" in name:
+        if name.startswith("$") or "_witness_" in name or unnamed(name):
             name = "assertion"
         src = "|".join(os.path.basename(s) for s in item["src"].split("|") if s)
         text = texts[item["result"]]

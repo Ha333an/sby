@@ -270,8 +270,11 @@ an immediate assertion.
 
 Only a condition proven by ``abc pdr`` to be never true is called impossible.
 Assertions without a condition, like ``assert (pears <= 5)``, are only counted.
-A ``report`` or ``assert`` statement inside a VHDL process has its condition
-folded into the expression and counts as one without a condition.
+For an ``assert`` statement of VHDL inside of an ``if`` or ``case`` of a clocked
+process the condition is the one of the branch. A ``report`` statement there is
+only counted: a branch which is never reached is what one wants for it.
+Properties with ``eventually!`` are only examined in mode ``live``, the only one
+which checks them.
 
 Cancelledby section
 -------------------
