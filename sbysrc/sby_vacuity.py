@@ -102,24 +102,48 @@ class Netlist:
         return None
 
     def condition(self, name, cell):
-        """(cell which tells when, its condition as a bit), or None"""
+        """(cell which tells when, its condition as a bit, is it the whole condition), or None"""
         cover = self.cover_of(name, cell)
         if cover and flavor(cover) == "cover":
             a, en = cover["connections"]["A"][0], cover["connections"]["EN"][0]
-            return cover, a if en == "1" else self.gate("$logic_and", a, en)
+            return cover, a if en == "1" else self.gate("$logic_and", a, en), True
         a, en = cell["connections"]["A"][0], cell["connections"]["EN"][0]
-        if en != "1":
-            return cell, en
+        left = None
         inner = self.operand(a, ("$logic_not",))
         inner = inner and self.operand(inner[0], ("$logic_and",))
         if inner:
             for x, not_y in (inner, inner[::-1]):
                 if self.operand(not_y, ("$logic_not",)) and not self.operand(x, ("$logic_not",)):
-                    return cell, x
-        guard = self.guard(a)
-        if guard is not None:
-            return cell, guard
+                    left = x
+                    break
+        if left is None:
+            left = self.guard(a)
+        # both have to hold: with 'disable iff' the enable signal is not the left side
+        if left is not None:
+            return cell, left if en == "1" else self.gate("$logic_and", left, en), True
+        if en != "1":
+            return cell, en, False
         return None
+
+def has_left_side(src, folder):
+    """Does the text of a SystemVerilog assertion contain |-> or |=>?"""
+    for place in src.split("|"):
+        m = re.match(r"(.+\.s?vh?):(\d+)\.(\d+)-(\d+)\.(\d+)$", place)
+        if not m:
+            continue
+        try:
+            with open(os.path.join(folder, m.group(1)), errors="replace") as f:
+                lines = f.read().split("\n")
+        except OSError:
+            continue
+        first, col, last, end = [int(x) for x in m.groups()[1:]]
+        text = lines[first - 1:last]
+        if text:
+            text[-1] = text[-1][:end - 1]
+            text[0] = text[0][col - 1:]
+        if re.search(r"\|->|\|=>", re.sub(r"//.*|/\*.*?\*/", "", "\n".join(text))):
+            return True
+    return False
 
 def check_cell(like, kind, bit):
     """A statement of the given kind for BIT, sampled like the cell LIKE."""
@@ -154,7 +178,7 @@ def analyse(design, mode="prove"):
             if condition is None:
                 item["result"] = "no condition"
             else:
-                item["cell"], item["bit"] = condition
+                item["cell"], item["bit"], item["whole"] = condition
         found.append(item)
     for name, cell in list(netlist.cells.items()):
         if flavor(cell) not in (None, "assume"):
@@ -242,6 +266,11 @@ class Search:
                 else:
                     item["result"] = "not reached" if complete else "not checked"
                 item["assumptions"] = i in free
+        # only the enable signal was found, and it is reached: that says nothing about a left side
+        for item in found:
+            if (item["result"] in ("no condition", "reached") and not item.get("whole")
+                    and has_left_side(item["src"], os.path.join(self.dir, "..", "src"))):
+                item["result"] = "not examined"
         return [{k: item[k] for k in ("name", "src", "result", "assumptions") if k in item} for item in found]
 
 def report(items, depth):
@@ -251,6 +280,7 @@ def report(items, depth):
         "constant": "it is a constant after reading the files",
         "not reached": "its condition is not reached within %d steps (NOT proven impossible)" % depth,
         "not checked": "NOT CHECKED, the search did not finish",
+        "not examined": "NOT CHECKED, its left side could not be told from the rest",
     }
     lines = []
     for item in items:

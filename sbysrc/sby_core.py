@@ -1728,7 +1728,7 @@ class SbyTask(SbyConfig):
         if self.opt_vacuity == "error" and self.status == "PASS":
             if results & {"never", "constant"}:
                 self.status = "FAIL"
-            elif results & {"not reached", "not checked"}:
+            elif results & {"not reached", "not checked", "not examined"}:
                 self.status = "UNKNOWN"
             if self.status != "PASS":
                 self.summary.vacuity.append(f"vacuity: {self.status} instead of PASS because of 'vacuity error'")

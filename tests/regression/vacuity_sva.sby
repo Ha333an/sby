@@ -1,0 +1,21 @@
+[options]
+mode prove
+vacuity on
+
+[engines]
+abc pdr
+
+[script]
+read_slang vacuity_sva.sv --top stall
+prep -top stall
+
+[file vacuity_sva.sv]
+module stall(input logic tick, wipe, apple);
+  logic [2:0] pears = 0;
+  always_ff @(posedge tick) if (wipe) pears <= 0; else if (apple) pears <= pears == 5 ? 0 : pears + 1;
+  default clocking @(posedge tick); endclocking
+  default disable iff (wipe);
+  deep_ok:   assert property (pears == 2 && apple |=> pears == 3);
+  deep_dead: assert property (pears == 7 |-> apple);
+  until_it:  assert property (pears == 6 |-> apple throughout ##2 1);
+endmodule

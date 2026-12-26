@@ -273,6 +273,8 @@ Assertions without a condition, like ``assert (pears <= 5)``, are only counted.
 For an ``assert`` statement of VHDL inside of an ``if`` or ``case`` of a clocked
 process the condition is the one of the branch. A ``report`` statement there is
 only counted: a branch which is never reached is what one wants for it.
+Where the right side of ``|->`` or ``|=>`` is a sequence, the left side can't
+always be told apart in the netlist; such an assertion is listed as not checked.
 Properties with ``eventually!`` are only examined in mode ``live``, the only one
 which checks them.
 
