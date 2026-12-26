@@ -121,5 +121,37 @@ else:
     check('VHDL: the assertions which check nothing are named', 'nothing is checked: (no name) (quince.vhd' in said and 'hollow (quince.vhd' in said, r.stdout)
     check('VHDL: the assert statement in a branch which is never taken is not called proven', 'proven    (no name)' not in r.stdout, r.stdout)
 
+TWO = {'leaf.sv': '''module leaf(input tick, input apple, output reg melon);
+  reg pears = 0;
+  always @(posedge tick)
+    pears <= apple;
+  initial melon = 0;
+  always @(posedge tick)
+    melon <= !pears;
+endmodule
+''', 'pair.sv': '''module pair(input tick, input apple, output melon, output reg lemon);
+  leaf crate(tick, apple, melon);
+  initial lemon = 0;
+  always @(posedge tick) lemon <= apple;
+  always @(posedge tick) fits: assert (lemon == 0 || lemon == 1);
+  always @(posedge tick) if (lemon) same: assert (lemon);
+endmodule
+''', 'pair.sby': VERILOG['stall.sby'].replace('read -formal stall.sv', 'read -formal leaf.sv pair.sv').replace('prep -top stall', 'prep -top pair').replace('stall.sv', 'leaf.sv\npair.sv')}
+r = report(TWO, 'pair.sby', '--number', '12')
+check('a gap inside of an instance is shown with its own line', '[leaf.sv:' in r.stdout, r.stdout)
+check('the proposed assertion uses the clock of the design', 'posedge tick' in r.stdout and 'posedge clk' not in r.stdout, r.stdout)
+
+SVA = {'fig.sv': '''module fig(input logic tick, wipe, apple);
+  logic [2:0] crate = 0;
+  always_ff @(posedge tick) if (wipe) crate <= 0; else if (apple) crate <= crate == 5 ? 0 : crate + 1;
+  dead: assert property (@(posedge tick) disable iff (wipe) crate == 7 |-> apple);
+endmodule
+''', 'fig.sby': VERILOG['stall.sby'].replace('read -formal stall.sv', 'read_slang fig.sv --top fig').replace('stall', 'fig')}
+if 'read_slang [' not in subprocess.run(['yosys', '-p', 'help read_slang'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True).stdout:
+    print('skip  SystemVerilog assertions: no read_slang')
+else:
+    r = report(SVA, 'fig.sby', '--gaps', '0')
+    check('a left side under disable iff which never happens is named', 'nothing is checked: dead' in ' '.join(r.stdout.split()), r.stdout)
+
 print('%d wrong' % wrong)
 sys.exit(1 if wrong else 0)

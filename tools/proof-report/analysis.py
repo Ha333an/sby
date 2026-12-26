@@ -286,7 +286,7 @@ def not_optimized(script):
 
 # The design (what reaches an output) and the assertions are optimized, but each in its own module: nothing is moved over the border
 BORDER = 'logic_of_the_checks'
-APART = 'select -set design o:* %%ci*\nsubmod -name %s c:* @design %%d\nopt -noff -keepdc\nflatten -noscopeinfo\nhierarchy -purge_lib\nopt_clean\n' % BORDER
+APART = 'select -set design o:* %%ci*\nsubmod -name %s c:* @design %%d\nopt -noff -keepdc\nflatten\ndelete */t:$scopeinfo\nhierarchy -purge_lib\nopt_clean\n' % BORDER
 
 
 def together(data):
@@ -326,7 +326,7 @@ def load(a, job, v, env, sync=False, optimized=True):
     def read_design(script):
         with open(os.path.join(job.dir, 'design.ys'), 'w') as f:
             f.write('\n'.join(script) + '\nhierarchy -check\nproc%s\nsetattr -mod -unset keep_hierarchy\nsetattr -unset keep_hierarchy\n'
-                    'flatten -noscopeinfo\nhierarchy -purge_lib\nmemory -nomap\n%ssetundef -undriven -anyseq\nopt_clean\n%swrite_json %s\n'
+                    'flatten\ndelete */t:$scopeinfo\nhierarchy -purge_lib\nmemory -nomap\n%ssetundef -undriven -anyseq\nopt_clean\n%swrite_json %s\n'
                     % ('' if optimized else ' -noopt', 'async2sync\n' if sync and opts.get('multiclock') != 'on' else '', '' if optimized else APART, out))
         return core.execute(v['command'].split() + ['-T', os.path.join(job.dir, 'design.ys')], lf, os.path.join(wd, 'src'), env, 600, job)[0]
     # VHDL: names for the elements of records and arrays, if this GHDL can do it

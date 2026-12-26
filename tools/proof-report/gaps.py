@@ -155,7 +155,9 @@ def explain(d, net, f, sig, vhdl):
         elif vhdl:
             p = 'assert always (%s) -> %s(%s);' % (l, 'next ' if reg else '', t)
         else:
-            p = 'assert property (@(posedge clk) %s %s %s);' % (l, '|=>' if reg else '|->', t)
+            clocks = {b for c in d.m['cells'].values() for port in analysis.CLOCKS for b in c['connections'].get(port, []) if isinstance(b, int)}
+            clock = local(net.name[min(clocks)][0]) if len(clocks) == 1 and min(clocks) in net.name else '<clock>'
+            p = 'assert property (@(posedge %s) %s %s %s);' % (clock, l, '|=>' if reg else '|->', t)
         r['proposal'] = {'assertion': p, 'today': 'true for this design, because these signals alone decide %s' % sig if sure else 'seen in one sequence; other signals can matter too'}
         odd = [local(n) for n in dict.fromkeys(from_ + [sig]) if vhdl and n not in d.enums and n not in d.integers and
                not re.match(r'(std_u?logic(_vector)?|(un)?signed|boolean|natural|positive|bit(_vector)?)$', getattr(d, 'types', {}).get(n, '?'))]
