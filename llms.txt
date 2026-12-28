@@ -1,0 +1,16 @@
+# SBY fork with vacuity checks and proof reports
+
+> A personal fork of SBY (https://github.com/YosysHQ/sby), the front-end for formal verification with Yosys. Not an
+> official YosysHQ version.
+
+Use it to find assertions which pass without checking anything (vacuous assertions, contradicting assumptions), to
+see which changes of a design no assertion notices, and for clearer results.
+
+Get it: `git clone -b fixes https://github.com/Ha333an/sby.git`, together with the branch `sva` of
+https://github.com/Ha333an/yosys
+
+## Documents
+
+- [README](README.md): what differs from the official version
+- [proof-report](tools/proof-report/README.md): one report about the assertions of a `.sby` file
+- [Reference](docs/source/reference.rst): all options, including `vacuity`
