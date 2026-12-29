@@ -170,6 +170,18 @@ options are:
 |                   |            | design has more than one clock edge.                    |
 |                   |            | Values: ``on``, ``off``. Default: ``off``               |
 +-------------------+------------+---------------------------------------------------------+
+| ``assume_check``  | ``bmc``,   | Search a step in which the assumptions contradict each  |
+|                   | ``prove``  | other. All assertions hold there, so a ``PASS`` becomes |
+|                   |            | an ``ERROR``. The steps up to ``depth`` are searched in |
+|                   |            | parallel to the engines, only for a design with         |
+|                   |            | assumptions. The engine ``smtbmc`` always does this     |
+|                   |            | itself, unless it is used with ``--nopresat``.          |
+|                   |            | Values: ``on``, ``off``. Default: ``on``                |
++-------------------+------------+---------------------------------------------------------+
+| ``assume_check_timeout`` | ``bmc``,   | Seconds to wait for this search when the engines are    |
+|                   | ``prove``  | done. A ``PASS`` then has a warning that tells how many |
+|                   |            | steps were searched. Default: ``10``                    |
++-------------------+------------+---------------------------------------------------------+
 | ``wait``          |   All      | Instead of terminating when the first engine returns,   |
 |                   |            | wait for all engines to return and check for            |
 |                   |            | consistency. Values: ``on``, ``off``. Default: ``off``  |

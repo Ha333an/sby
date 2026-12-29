@@ -202,7 +202,7 @@ class Search:
 
     def sby(self, name, mode, engine):
         """Run SBY on NAME.json, returns (status of the run, {statement: PASS or FAIL})"""
-        options = ["mode " + mode, "timeout %d" % self.args["timeout"]]
+        options = ["mode " + mode, "assume_check off", "timeout %d" % self.args["timeout"]]
         if mode == "cover":
             options.append("depth %d" % self.args["depth"])
         options.append("multiclock " + ("on" if self.args["multiclock"] else "off"))

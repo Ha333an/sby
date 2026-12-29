@@ -4,8 +4,7 @@ yices
 
 [options]
 mode bmc
-yices: expect error
-btormc: expect pass
+expect error
 
 [engines]
 btormc: btor btormc

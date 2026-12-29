@@ -1014,6 +1014,9 @@ class SbyTask(SbyConfig):
         self.design = None
         self.vacuity_pending = False
         self.vacuity_result = None
+        self.assume_proc = None
+        self.assume_step = None
+        self.assume_result = None
         # these are used even if there is an error in the configuration
         self.opt_mode = None
         self.opt_wait = False
@@ -1075,9 +1078,22 @@ class SbyTask(SbyConfig):
             self.error(f"Invalid engine options '{' '.join(args)}': {err}")
 
     def check_timeout(self):
+        if self.assume_proc in self.procs_running and all(proc is self.assume_proc for proc in self.procs_running + self.procs_pending):
+            # everything else is done
+            if self.assume_deadline is None:
+                self.assume_deadline = monotonic() + self.opt_assume_check_timeout
+            if monotonic() > self.assume_deadline or self.status not in ("PASS", "UNKNOWN"):
+                self.assume_proc.terminate(force=True)
+                return
+
         if self.opt_timeout is not None:
             total_clock_time = int(monotonic() - self.start_clock_time)
             if total_clock_time > self.opt_timeout:
+                if self.status == "PASS" and self.assume_proc in self.procs_running:
+                    # do not lose the result of the engines
+                    self.assume_proc.terminate(force=True)
+                    if len(self.procs_running) == 0:
+                        return
                 self.log(f"Reached TIMEOUT ({self.opt_timeout} seconds). Terminating all subprocesses.")
                 self.status = "TIMEOUT"
                 self.terminate(timeout=True)
@@ -1301,6 +1317,8 @@ class SbyTask(SbyConfig):
                         problem = sby_clocks.problem(modeldir / "design_clocks.json")
                         if problem:
                             self.error(problem)
+                    if self.opt_assume_check and any(prop.type == prop.Type.ASSUME for prop in self.design.hierarchy):
+                        self.setup_assume_check()
 
             def instance_hierarchy_error_callback(retcode):
                 self.precise_prop_status = False
@@ -1588,6 +1606,9 @@ class SbyTask(SbyConfig):
 
         self.handle_bool_option("assume_early", True)
 
+        self.handle_bool_option("assume_check", True)
+        self.handle_int_option("assume_check_timeout", 10)
+
         self.handle_str_option("vacuity", "off")
         if self.opt_vacuity not in ("off", "on", "error"):
             self.error(f"Invalid value '{self.opt_vacuity}' for vacuity option.")
@@ -1679,6 +1700,66 @@ class SbyTask(SbyConfig):
             if opt not in self.used_options:
                 self.error(f"Unused option: {opt}")
 
+    def setup_assume_check(self):
+        """Search a step in which the assumptions contradict each other. There all assertions hold, so
+        a PASS means nothing. The engine smtbmc does this itself, the others don't."""
+        def checked_by_engine(engine):
+            return engine[0] == "smtbmc" and "--induction" not in engine
+        if self.opt_mode not in ("bmc", "prove") or all(checked_by_engine(engine) for _, engine in self.engine_list()):
+            return
+
+        os.makedirs(f"{self.workdir}/assume_check", exist_ok=True)
+        with open(f"{self.workdir}/assume_check/design.ys", "w") as f:
+            print("read_rtlil ../model/design_prep.il", file=f)
+            # only the assumptions and the logic they need
+            print("chformal -assert -cover -live -fair -remove", file=f)
+            print("delete */t:$print", file=f)
+            print("flatten", file=f)
+            print("delete -output", file=f)
+            print("setattr -unset keep w:*", file=f)
+            print("opt_clean -purge", file=f)
+            print("formalff -assume", file=f)
+            print("dffunmap", file=f)
+            print("write_smt2 -wires design.smt2", file=f)
+        solver = "yices" if self.opt_aigsmt in (None, "none") else self.opt_aigsmt
+        proc = SbyProc(
+            self,
+            "assume_check",
+            self.model("prep"),
+            f"cd {self.quoted_workdir}/assume_check; {self.exe_paths['yosys']} -ql design.log design.ys && {self.exe_paths['smtbmc']} -s {solver} --presat{'' if solver == 'z3' else ' --unroll'} "
+            f"--noprogress -t {self.opt_depth} design.smt2",
+            logfile=open(f"{self.workdir}/assume_check/logfile.txt", "w"),
+            silent=True,
+        )
+        proc.checkretcode = False
+        # the engines must not stop this when they know the result, see check_timeout
+        proc.wait = True
+        self.assume_proc = proc
+        self.assume_deadline = None
+
+        def output_callback(line):
+            print(line, file=proc.logfile, flush=True)
+            match = re.search(r"Checking assumptions in step (\d+)\.\.", line)
+            if match:
+                self.assume_step = int(match[1])
+            match = re.search(r"Status: (PASSED|PREUNSAT)", line)
+            if match:
+                self.assume_result = match[1]
+                if match[1] == "PREUNSAT":
+                    self.warn(f"The assumptions contradict each other in step {self.assume_step}: from there on every assertion holds.")
+
+        proc.output_callback = output_callback
+
+    def apply_assume_check(self):
+        if self.assume_proc is None or self.status != "PASS":
+            return
+        if self.assume_result == "PREUNSAT":
+            self.summary.append("ERROR instead of PASS because the assumptions are contradictory")
+            self.status = "ERROR"
+        elif self.assume_result is None:
+            done = "not checked" if not self.assume_step else f"only checked up to step {self.assume_step - 1}"
+            self.warn(f"Contradictory assumptions make a PASS worthless, but the assumptions were {done} (see assume_check/logfile.txt and the option assume_check_timeout).")
+
     def setup_vacuity(self):
         if self.opt_mode not in ("bmc", "prove", "live"):
             self.log(f"vacuity: not examined in mode {self.opt_mode}")
@@ -1749,6 +1830,7 @@ class SbyTask(SbyConfig):
 
     def summarize(self):
         self.apply_vacuity()
+        self.apply_assume_check()
 
         total_clock_time = int(monotonic() - self.start_clock_time)
         self.total_clock_time = total_clock_time

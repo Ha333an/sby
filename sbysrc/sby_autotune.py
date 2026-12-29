@@ -174,6 +174,7 @@ class SbyAutotune:
         self.task_exit_callback = task.exit_callback
         task.exit_callback = lambda: None
         task.check_timeout = lambda: None
+        task.setup_assume_check = lambda: None
         task.status = "TIMEOUT"
         task.retcode = 8
 
@@ -672,6 +673,10 @@ class SbyAutotuneTask(SbyTask):
         self.autotune.engine_finished(self)
         for request in self.model_requests:
             request.detach_engine_task(self)
+
+    def setup_assume_check(self):
+        # the time of the engines is compared
+        pass
 
     def check_timeout(self, extra_time=0):
         model_time = self.model_time + extra_time

@@ -1,0 +1,52 @@
+[tasks]
+pdr abc error
+bmc3 bmc error
+btormc bmc error
+induction
+no_check abc
+fail abc bad
+no_conflict abc good
+no_assume abc none
+yosys_smtbmc bmc
+
+[options]
+bmc: mode bmc
+~bmc: mode prove
+depth 8
+error: expect error
+induction: expect pass,unknown
+yosys_smtbmc: expect error
+no_check: assume_check off
+fail: expect fail
+
+[engines]
+bmc3: abc bmc3
+abc: abc pdr
+btormc: btor btormc
+induction: smtbmc --induction yices
+yosys_smtbmc: smtbmc yices
+
+[script]
+bad: read -define BAD
+good: read -define GOOD
+none: read -define NONE
+read -formal test.v
+prep -top test
+
+[file test.v]
+module test (input clk, a, input [1:0] x);
+	reg [2:0] count = 0;
+	always @(posedge clk) if (count < 5) count <= count + 1;
+`ifndef NONE
+	always @(posedge clk) begin
+		assume (count != 4 || a);
+`ifndef GOOD
+		assume (count != 4 || !a);
+`endif
+	end
+`endif
+`ifdef BAD
+	always @(posedge clk) assert (count != 2 || x != 1);
+`endif
+	always @(posedge clk) assert (count <= 5);
+endmodule
