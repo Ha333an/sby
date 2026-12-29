@@ -221,6 +221,38 @@ of an always block, as in,
     always @(posedge formal_timestep)
         assume(incoming_clock == !$past(incoming_clock));
 
+SystemVerilog with ``read_slang``
+---------------------------------
+
+``read_slang`` reads SystemVerilog without the Verific front end. What follows
+needs the branch ``sva`` of the `Yosys fork that belongs to this version of SBY
+<https://github.com/Ha333an/yosys>`_, not the official Yosys. Its guide `SVA.md
+<https://github.com/Ha333an/yosys/blob/sva/SVA.md>`_ describes the supported
+assertions.
+
+**Final blocks:** an assertion in a ``final`` block is meant for the end of a
+simulation, for example that a queue is empty then. A proof has no such end, so
+these assertions are not checked, and each one gives a warning:
+
+.. code-block:: text
+
+   queue.sv:12: Warning: assertion in a final block is not checked; use '--final-assertions' to check it in every cycle
+
+With the option they are checked in every cycle:
+
+.. code-block:: sby
+
+   [script]
+   read_slang --final-assertions --top queue queue.sv
+   prep -top queue
+
+Use it only for assertions that have to hold at any time, a correct design can
+fail otherwise.
+
+**Scripts for the slang plugin:** ``read_slang`` is built into this Yosys, so the
+line ``plugin -i slang`` is not needed. It is accepted with a message, and a
+``.sby`` file with this line works with both.
+
 SystemVerilog Concurrent Assertions
 -----------------------------------
 

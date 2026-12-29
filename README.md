@@ -11,6 +11,11 @@ Based on the official version of 2026-11-16 (b21f778).
   failed induction is no longer reported as a failed assertion.
 - **Warnings for checks that check nothing:** for example a mode that ignores some of the properties, or invalid engine
   options.
+- **No false `PASS` with several clocks:** a design with more than one clock edge is an error if the `.sby` file has no
+  `multiclock` line. Add `multiclock on`, or `multiclock off` to keep the old behaviour. See
+  [the reference](docs/source/reference.rst#designs-with-more-than-one-clock).
+- **No false `PASS` with contradictory assumptions:** this is now an error with all engines, not only with `smtbmc`. See
+  [the reference](docs/source/reference.rst#assumptions-which-contradict-each-other) for `assume_check`.
 - **Status of the tasks:** running a single task again keeps the status of the other tasks.
 - **Waveforms:** views for GTKWave with the names of enumeration values.
 - **Input files:** source files are found relative to the `.sby` file; fixes for inout ports and for `z` bits.

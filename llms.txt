@@ -13,4 +13,4 @@ https://github.com/Ha333an/yosys
 
 - [README](README.md): what differs from the official version
 - [proof-report](tools/proof-report/README.md): one report about the assertions of a `.sby` file
-- [Reference](docs/source/reference.rst): all options, including `vacuity`
+- [Reference](docs/source/reference.rst): all options, including `vacuity`, `multiclock` and `assume_check`

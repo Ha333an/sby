@@ -153,120 +153,197 @@ Mode      Description
 All other options have default values and thus are optional. The available
 options are:
 
-+-------------------+------------+---------------------------------------------------------+
-|   Option          |   Modes    | Description                                             |
-+===================+============+=========================================================+
-| ``expect``        |   All      | Expected result as comma-separated list of the tokens   |
-|                   |            | ``pass``, ``fail``, ``unknown``, ``error``, and         |
-|                   |            | ``timeout``. Unexpected results yield a nonzero return  |
-|                   |            | code . Default: ``pass``                                |
-+-------------------+------------+---------------------------------------------------------+
-| ``timeout``       |   All      | Timeout in seconds. Default: ``none`` (i.e. no timeout) |
-+-------------------+------------+---------------------------------------------------------+
-| ``multiclock``    |   All      | Create a model with multiple clocks and/or asynchronous |
-|                   |            | logic. With ``off`` all registers change in the same    |
-|                   |            | step, whatever their clock is, which can hide faults.   |
-|                   |            | Without this option it is therefore an error if the     |
-|                   |            | design has more than one clock edge.                    |
-|                   |            | Values: ``on``, ``off``. Default: ``off``               |
-+-------------------+------------+---------------------------------------------------------+
-| ``assume_check``  | ``bmc``,   | Search a step in which the assumptions contradict each  |
-|                   | ``prove``  | other. All assertions hold there, so a ``PASS`` becomes |
-|                   |            | an ``ERROR``. The steps up to ``depth`` are searched in |
-|                   |            | parallel to the engines, only for a design with         |
-|                   |            | assumptions. The engine ``smtbmc`` always does this     |
-|                   |            | itself, unless it is used with ``--nopresat``.          |
-|                   |            | Values: ``on``, ``off``. Default: ``on``                |
-+-------------------+------------+---------------------------------------------------------+
++--------------------------+------------+---------------------------------------------------------+
+|   Option                 |   Modes    | Description                                             |
++==========================+============+=========================================================+
+| ``expect``               |   All      | Expected result as comma-separated list of the tokens   |
+|                          |            | ``pass``, ``fail``, ``unknown``, ``error``, and         |
+|                          |            | ``timeout``. Unexpected results yield a nonzero return  |
+|                          |            | code . Default: ``pass``                                |
++--------------------------+------------+---------------------------------------------------------+
+| ``timeout``              |   All      | Timeout in seconds. Default: ``none`` (i.e. no timeout) |
++--------------------------+------------+---------------------------------------------------------+
+| ``multiclock``           |   All      | Create a model with multiple clocks and/or asynchronous |
+|                          |            | logic. Without this option, a design with more than one |
+|                          |            | clock edge is an error. See :ref:`clock-edges`.         |
+|                          |            | Values: ``on``, ``off``. Default: ``off``               |
++--------------------------+------------+---------------------------------------------------------+
+| ``assume_check``         | ``bmc``,   | Search a step in which the assumptions contradict each  |
+|                          | ``prove``  | other, also for the engines that do not notice this. A  |
+|                          |            | ``PASS`` then becomes an ``ERROR``.                     |
+|                          |            | See :ref:`assume-check`.                                |
+|                          |            | Values: ``on``, ``off``. Default: ``on``                |
++--------------------------+------------+---------------------------------------------------------+
 | ``assume_check_timeout`` | ``bmc``,   | Seconds to wait for this search when the engines are    |
-|                   | ``prove``  | done. A ``PASS`` then has a warning that tells how many |
-|                   |            | steps were searched. Default: ``10``                    |
-+-------------------+------------+---------------------------------------------------------+
-| ``wait``          |   All      | Instead of terminating when the first engine returns,   |
-|                   |            | wait for all engines to return and check for            |
-|                   |            | consistency. Values: ``on``, ``off``. Default: ``off``  |
-+-------------------+------------+---------------------------------------------------------+
-| ``vcd``           |   All      | Write VCD traces for counter-example or cover traces.   |
-|                   |            | If the design has signals of an enumeration type, like  |
-|                   |            | the state of a state machine, there is also a view for  |
-|                   |            | GTKWave that shows the names of the values:             |
-|                   |            | ``gtkwave engine_0/trace.gtkw``. It works with          |
-|                   |            | ``read -formal`` and with VHDL if the script uses       |
-|                   |            | ``ghdl --emit-layout`` of a recent GHDL plugin.         |
-|                   |            | Values: ``on``, ``off``. Default: ``on``                |
-+-------------------+------------+---------------------------------------------------------+
-| ``vcd_sim``       |   All      | When generating VCD traces, use Yosys's ``sim``         |
-|                   |            | command. Replaces the engine native VCD output.         |
-|                   |            | Values: ``on``, ``off``. Default: ``off``               |
-+-------------------+------------+---------------------------------------------------------+
-| ``fst``           |   All      | Generate FST traces using Yosys's sim command.          |
-|                   |            | Values: ``on``, ``off``. Default: ``off``               |
-+-------------------+------------+---------------------------------------------------------+
-| ``cycle_width``   |   All      | Cycle width used by Yosys's sim command.                |
-|                   |            | Values: even numbers >= 2. Default: ``10``              |
-+-------------------+------------+---------------------------------------------------------+
-| ``aigsmt``        |   All      | Which SMT2 solver to use for converting AIGER witnesses |
-|                   |            | to counter example traces. Use ``none`` to disable      |
-|                   |            | conversion of AIGER witnesses. Default: ``yices``       |
-+-------------------+------------+---------------------------------------------------------+
-| ``tbtop``         |   All      | The top module for generated Verilog test benches, as   |
-|                   |            | hierarchical path relative to the design top module.    |
-+-------------------+------------+---------------------------------------------------------+
-| ``make_model``    |   All      | Force generation of the named formal models. Takes a    |
-|                   |            | comma-separated list of model names. For a model        |
-|                   |            | ``<name>`` this will generate the                       |
-|                   |            | ``model/design_<name>.*`` files within the working      |
-|                   |            | directory, even when not required to run the task.      |
-+-------------------+------------+---------------------------------------------------------+
-| ``skip_prep``     |   All      | Skip SBY's internal preparation step. Values: ``on``,   |
-|                   |            | ``off``. Default: ``off``. For an example of how it can |
-|                   |            | be useful to disable the preparation step in complex    |
-|                   |            | flows, see `AppNote 130: Multi-Stage Verification       |
-|                   |            | <https://yosyshq.readthedocs.io/projects/ap130>`_.      |
-+-------------------+------------+---------------------------------------------------------+
-| ``smtc``          | ``bmc``,   | Pass this ``.smtc`` file to the smtbmc engine. All      |
-|                   | ``prove``, | other engines are disabled when this option is used.    |
-|                   | ``cover``  | Default: None                                           |
-+-------------------+------------+---------------------------------------------------------+
-| ``depth``         | ``bmc``,   | Depth of the bounded model check. Only the specified    |
-|                   | ``cover``  | number of cycles are considered. Default: ``20``        |
-|                   +------------+---------------------------------------------------------+
-|                   | ``prove``  | Depth for the k-induction performed by the ``smtbmc``   |
-|                   |            | engine. Other engines ignore this option in ``prove``   |
-|                   |            | mode. Default: ``20``                                   |
-+-------------------+------------+---------------------------------------------------------+
-| ``skip``          | ``bmc``,   | Skip the specified number of time steps. Only valid     |
-|                   | ``cover``  | with smtbmc engine. All other engines are disabled when |
-|                   |            | this option is used. Default: None                      |
-+-------------------+------------+---------------------------------------------------------+
-| ``append``        | ``bmc``,   | When generating a counter-example trace, add the        |
-|                   | ``prove``, | specified number of cycles at the end of the trace.     |
-|                   | ``cover``  | Default: ``0``                                          |
-+-------------------+------------+---------------------------------------------------------+
-| ``append_assume`` | ``bmc``,   | Uphold assumptions when appending cycles at the end of  |
-|                   | ``prove``, | the trace. Depending on the engine and options used     |
-|                   | ``cover``  | this may be implicitly on or not supported (as          |
-|                   |            | indicated in SBY's log output).                         |
-|                   |            | Values: ``on``, ``off``. Default: ``on``                |
-+-------------------+------------+---------------------------------------------------------+
-| ``cover_assert``  | ``cover``  | Check for assertion properties during ``cover`` mode.   |
-|                   |            | Values: ``on``, ``off``. Default: ``off``               |
-+-------------------+------------+---------------------------------------------------------+
-| ``vacuity``       | ``bmc``,   | Search assertions whose condition is never true, such   |
-|                   | ``prove``, | as the left side of an implication, and name them in    |
-|                   | ``live``   | the summary. ``error``: a passing task fails for a      |
-|                   |            | condition which can never be true, and is unknown for   |
-|                   |            | one which is only not reached. See :ref:`vacuity`.      |
-|                   |            | Values: ``off``, ``on``, ``error``. Default: ``off``    |
-+-------------------+------------+---------------------------------------------------------+
-| ``vacuity_depth`` | ``bmc``,   | Steps searched for a condition. Default: ``20``         |
-|                   | ``prove``, |                                                         |
-|                   | ``live``   |                                                         |
-+-------------------+------------+---------------------------------------------------------+
-| ``vacuity_timeout`` | ``bmc``,   | Seconds for each search. Default: ``60``                |
-|                   | ``prove``, |                                                         |
-|                   | ``live``   |                                                         |
-+-------------------+------------+---------------------------------------------------------+
+|                          | ``prove``  | done. Default: ``10``                                   |
++--------------------------+------------+---------------------------------------------------------+
+| ``wait``                 |   All      | Instead of terminating when the first engine returns,   |
+|                          |            | wait for all engines to return and check for            |
+|                          |            | consistency. Values: ``on``, ``off``. Default: ``off``  |
++--------------------------+------------+---------------------------------------------------------+
+| ``vcd``                  |   All      | Write VCD traces for counter-example or cover traces.   |
+|                          |            | If the design has signals of an enumeration type, like  |
+|                          |            | the state of a state machine, there is also a view for  |
+|                          |            | GTKWave that shows the names of the values:             |
+|                          |            | ``gtkwave engine_0/trace.gtkw``. It works with          |
+|                          |            | ``read -formal`` and with VHDL if the script uses       |
+|                          |            | ``ghdl --emit-layout`` of a recent GHDL plugin.         |
+|                          |            | Values: ``on``, ``off``. Default: ``on``                |
++--------------------------+------------+---------------------------------------------------------+
+| ``vcd_sim``              |   All      | When generating VCD traces, use Yosys's ``sim``         |
+|                          |            | command. Replaces the engine native VCD output.         |
+|                          |            | Values: ``on``, ``off``. Default: ``off``               |
++--------------------------+------------+---------------------------------------------------------+
+| ``fst``                  |   All      | Generate FST traces using Yosys's sim command.          |
+|                          |            | Values: ``on``, ``off``. Default: ``off``               |
++--------------------------+------------+---------------------------------------------------------+
+| ``cycle_width``          |   All      | Cycle width used by Yosys's sim command.                |
+|                          |            | Values: even numbers >= 2. Default: ``10``              |
++--------------------------+------------+---------------------------------------------------------+
+| ``aigsmt``               |   All      | Which SMT2 solver to use for converting AIGER witnesses |
+|                          |            | to counter example traces. Use ``none`` to disable      |
+|                          |            | conversion of AIGER witnesses. Default: ``yices``       |
++--------------------------+------------+---------------------------------------------------------+
+| ``tbtop``                |   All      | The top module for generated Verilog test benches, as   |
+|                          |            | hierarchical path relative to the design top module.    |
++--------------------------+------------+---------------------------------------------------------+
+| ``make_model``           |   All      | Force generation of the named formal models. Takes a    |
+|                          |            | comma-separated list of model names. For a model        |
+|                          |            | ``<name>`` this will generate the                       |
+|                          |            | ``model/design_<name>.*`` files within the working      |
+|                          |            | directory, even when not required to run the task.      |
++--------------------------+------------+---------------------------------------------------------+
+| ``skip_prep``            |   All      | Skip SBY's internal preparation step. Values: ``on``,   |
+|                          |            | ``off``. Default: ``off``. For an example of how it can |
+|                          |            | be useful to disable the preparation step in complex    |
+|                          |            | flows, see `AppNote 130: Multi-Stage Verification       |
+|                          |            | <https://yosyshq.readthedocs.io/projects/ap130>`_.      |
++--------------------------+------------+---------------------------------------------------------+
+| ``smtc``                 | ``bmc``,   | Pass this ``.smtc`` file to the smtbmc engine. All      |
+|                          | ``prove``, | other engines are disabled when this option is used.    |
+|                          | ``cover``  | Default: None                                           |
++--------------------------+------------+---------------------------------------------------------+
+| ``depth``                | ``bmc``,   | Depth of the bounded model check. Only the specified    |
+|                          | ``cover``  | number of cycles are considered. Default: ``20``        |
+|                          +------------+---------------------------------------------------------+
+|                          | ``prove``  | Depth for the k-induction performed by the ``smtbmc``   |
+|                          |            | engine. Other engines ignore this option in ``prove``   |
+|                          |            | mode. Default: ``20``                                   |
++--------------------------+------------+---------------------------------------------------------+
+| ``skip``                 | ``bmc``,   | Skip the specified number of time steps. Only valid     |
+|                          | ``cover``  | with smtbmc engine. All other engines are disabled when |
+|                          |            | this option is used. Default: None                      |
++--------------------------+------------+---------------------------------------------------------+
+| ``append``               | ``bmc``,   | When generating a counter-example trace, add the        |
+|                          | ``prove``, | specified number of cycles at the end of the trace.     |
+|                          | ``cover``  | Default: ``0``                                          |
++--------------------------+------------+---------------------------------------------------------+
+| ``append_assume``        | ``bmc``,   | Uphold assumptions when appending cycles at the end of  |
+|                          | ``prove``, | the trace. Depending on the engine and options used     |
+|                          | ``cover``  | this may be implicitly on or not supported (as          |
+|                          |            | indicated in SBY's log output).                         |
+|                          |            | Values: ``on``, ``off``. Default: ``on``                |
++--------------------------+------------+---------------------------------------------------------+
+| ``cover_assert``         | ``cover``  | Check for assertion properties during ``cover`` mode.   |
+|                          |            | Values: ``on``, ``off``. Default: ``off``               |
++--------------------------+------------+---------------------------------------------------------+
+| ``vacuity``              | ``bmc``,   | Search assertions whose condition is never true, such   |
+|                          | ``prove``, | as the left side of an implication, and name them in    |
+|                          | ``live``   | the summary. ``error``: a passing task fails for a      |
+|                          |            | condition which can never be true, and is unknown for   |
+|                          |            | one which is only not reached. See :ref:`vacuity`.      |
+|                          |            | Values: ``off``, ``on``, ``error``. Default: ``off``    |
++--------------------------+------------+---------------------------------------------------------+
+| ``vacuity_depth``        | ``bmc``,   | Steps searched for a condition. Default: ``20``         |
+|                          | ``prove``, |                                                         |
+|                          | ``live``   |                                                         |
++--------------------------+------------+---------------------------------------------------------+
+| ``vacuity_timeout``      | ``bmc``,   | Seconds for each search. Default: ``60``                |
+|                          | ``prove``, |                                                         |
+|                          | ``live``   |                                                         |
++--------------------------+------------+---------------------------------------------------------+
+
+.. _clock-edges:
+
+Designs with more than one clock
+--------------------------------
+
+With ``multiclock off`` all registers change in the same step, whatever their
+clock is. This is right for a design with a single clock edge. With two clocks
+it can hide a fault: the assertion below fails with ``multiclock on``, but
+passes if both clocks always change together.
+
+.. code-block:: systemverilog
+
+   module two (input clk_a, clk_b);
+       reg a = 0, b = 0;
+       always @(posedge clk_a) a <= !a;
+       always @(posedge clk_b) b <= !b;
+       always @(posedge clk_a) assert (a == b);
+   endmodule
+
+SBY therefore stops with an error if the design has more than one clock edge
+and the option ``multiclock`` is not in the ``.sby`` file:
+
+.. code-block:: text
+
+   ERROR: The design uses 2 different clock edges (posedge clk_a, posedge clk_b), but the option multiclock is not set.
+   Use 'multiclock on', or 'multiclock off' if all registers are meant to change in the same step.
+
+Clocks are followed through submodules, buffers and inverters. A gated or
+divided clock is a clock of its own, and so is the other edge of the same
+clock. A clock with a constant value doesn't count. There is no check with
+``skip_prep on``.
+
+To correct an existing ``.sby`` file, add one of these lines to the
+:sby:`[options]` section:
+
+``multiclock on``
+   The clocks are independent of each other. A clock cycle now needs at least
+   two steps, one for each edge, so ``depth`` has to be at least twice as large
+   for the same number of cycles. If the clocks have a known relation, describe
+   it with assumptions, see :ref:`Global Clock`.
+
+``multiclock off``
+   All registers change in the same step, as in earlier versions. Use this only
+   if that is right for the design. A signal that is used with both edges is
+   still an error, use ``multiclock on`` for it.
+
+.. _assume-check:
+
+Assumptions which contradict each other
+---------------------------------------
+
+If no input can satisfy all assumptions in some step, there is no trace beyond
+it, and every assertion holds from there on. A ``PASS`` then says nothing about
+these steps:
+
+.. code-block:: systemverilog
+
+   assume (count != 4 || a);
+   assume (count != 4 || !a);   // no trace gets to count == 4
+
+The engine ``smtbmc`` checks this itself and returns an error, unless it is used
+with ``--nopresat``. For the engines ``abc``, ``aiger`` and ``btor``, and for
+``smtbmc --induction``, SBY searches such a step in parallel to the engines, in
+the modes ``bmc`` and ``prove`` and only if the design has assumptions:
+
+.. code-block:: text
+
+   WARNING: The assumptions contradict each other in step 4: from there on every assertion holds.
+   ERROR instead of PASS because the assumptions are contradictory
+
+- A ``PASS`` becomes an ``ERROR``. A ``FAIL`` or ``UNKNOWN`` does not change, but
+  the summary has the warning if the contradiction was found.
+- The search covers the first ``depth`` steps, also in mode ``prove``. A
+  contradiction in a later step is not found.
+- When the engines are done, SBY waits at most ``assume_check_timeout`` seconds
+  for the search. If that is not enough, the ``PASS`` stays, with a warning that
+  tells up to which step the assumptions were checked.
+
+If an existing ``.sby`` file now returns this error, correct the assumptions; the
+step in the message shows where to look. ``assume_check off`` turns the search
+off.
 
 .. _vacuity:
 
