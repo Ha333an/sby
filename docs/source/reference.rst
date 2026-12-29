@@ -164,7 +164,11 @@ options are:
 | ``timeout``       |   All      | Timeout in seconds. Default: ``none`` (i.e. no timeout) |
 +-------------------+------------+---------------------------------------------------------+
 | ``multiclock``    |   All      | Create a model with multiple clocks and/or asynchronous |
-|                   |            | logic. Values: ``on``, ``off``. Default: ``off``        |
+|                   |            | logic. With ``off`` all registers change in the same    |
+|                   |            | step, whatever their clock is, which can hide faults.   |
+|                   |            | Without this option it is therefore an error if the     |
+|                   |            | design has more than one clock edge.                    |
+|                   |            | Values: ``on``, ``off``. Default: ``off``               |
 +-------------------+------------+---------------------------------------------------------+
 | ``wait``          |   All      | Instead of terminating when the first engine returns,   |
 |                   |            | wait for all engines to return and check for            |

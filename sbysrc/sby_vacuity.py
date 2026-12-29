@@ -205,8 +205,7 @@ class Search:
         options = ["mode " + mode, "timeout %d" % self.args["timeout"]]
         if mode == "cover":
             options.append("depth %d" % self.args["depth"])
-        if self.args["multiclock"]:
-            options.append("multiclock on")
+        options.append("multiclock " + ("on" if self.args["multiclock"] else "off"))
         with open(os.path.join(self.dir, name + ".sby"), "w") as f:
             print("[options]", *options, "[engines]", engine, "[script]", "read_json %s.json" % name,
                   "[files]", name + ".json", sep="\n", file=f)

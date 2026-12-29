@@ -141,7 +141,7 @@ def search(x, name, looks, job, v, env, multi, depth, limit, clocks=()):
     d = prepare(x, job, v, env, name, multi)
     fairs, state, mems = add_search(d)
     d.write(path + '_loop.json')
-    r = run(job, v, env, name + '_loop', dict({'multiclock': 'on'} if multi else {}, mode='bmc', depth=depth), ['smtbmc yices'], [read(path + '_loop.json')], limit)
+    r = run(job, v, env, name + '_loop', dict({'multiclock': 'on' if multi else 'off'}, mode='bmc', depth=depth), ['smtbmc yices'], [read(path + '_loop.json')], limit)
     log = core.text_of(r['log'])
     steps = [int(i) for i in re.findall(r'Checking assertions in step (\d+)', log)]
     res = collections.OrderedDict()

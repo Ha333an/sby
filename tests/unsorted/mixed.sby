@@ -7,6 +7,7 @@ pono bmc
 cover: mode cover
 bmc: mode bmc
 bmc: depth 1
+multiclock off
 
 cover: expect pass
 ~cover: expect fail

@@ -1,0 +1,98 @@
+[tasks]
+two
+two_cover two
+two_on two
+two_off two
+edges
+memory
+gated
+submodule
+one
+one_submodule
+
+[options]
+two_cover: mode cover
+~two_cover: mode bmc
+depth 6
+two_on: multiclock on
+two_on: expect fail
+two_off: multiclock off
+two_off: expect pass
+one: expect pass
+one_submodule: expect pass
+
+[engines]
+smtbmc yices
+
+[script]
+read -formal test.v
+two: prep -top two
+edges: prep -top edges
+memory: prep -top memory
+gated: prep -top gated
+submodule: prep -top submodule
+one: prep -flatten -top one
+one_submodule: prep -top one
+
+[file test.v]
+// a and b are only the same in each step if both clocks are the same
+module two (input clk_a, clk_b);
+	reg a = 0, b = 0;
+	always @(posedge clk_a) a <= !a;
+	always @(posedge clk_b) b <= !b;
+	always @(posedge clk_a) begin
+		assert (a == b);
+		cover (a);
+	end
+endmodule
+
+module edges (input clk);
+	reg a = 0, b = 0;
+	always @(posedge clk) a <= !a;
+	always @(negedge clk) b <= !b;
+	always @(posedge clk) assert (a != b);
+endmodule
+
+module memory (input wr_clk, rd_clk, input [1:0] addr, input data);
+	reg mem [0:3];
+	reg q;
+	always @(posedge wr_clk) mem[addr] <= data;
+	always @(posedge rd_clk) q <= mem[addr];
+	always @* assert (!q);
+endmodule
+
+module gated (input clk, en);
+	wire clk_en = clk && en;
+	reg a = 0, b = 0;
+	always @(posedge clk) a <= !a;
+	always @(posedge clk_en) b <= !b;
+	always @(posedge clk) assert (a == b);
+endmodule
+
+module register (input clk, d, output reg q = 0);
+	always @(posedge clk) q <= d;
+endmodule
+
+module divided (input clk, d, output q);
+	reg half = 0;
+	always @(posedge clk) half <= !half;
+	register r (half, d, q);
+endmodule
+
+module submodule (input clk, d);
+	wire q;
+	divided r (clk, d, q);
+	always @(posedge clk) assert (!q);
+endmodule
+
+// a single clock: through submodules and two inverters, with an asynchronous reset
+module one (input clk, rst_n, d);
+	wire clk_n = !clk, clk_p = !clk_n;
+	wire q0, q1;
+	reg q3 = 0, q4 = 0;
+	register r0 (clk, d, q0), r1 (clk, d, q1);
+	always @(posedge clk or negedge rst_n)
+		if (!rst_n) q3 <= 0; else q3 <= d;
+	always @(posedge clk_p) q4 <= d;
+	always @(posedge clk) assert (q0 == q1 && (q3 == q4 || !q3));
+endmodule

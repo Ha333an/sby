@@ -1271,6 +1271,11 @@ class SbyTask(SbyConfig):
                 # we need to give flatten-preserved names before write_jny
                 if self.opt_witrename:
                     print("rename -witness", file=f)
+                if self.check_clocks:
+                    import sby_clocks
+                    print(sby_clocks.SELECT, file=f)
+                    print("write_json -selected ../model/design_clocks.json", file=f)
+                    print("select -clear", file=f)
                 print(f"""write_jny -no-connections ../model/design.json""", file=f)
                 print(f"""write_rtlil ../model/design.il""", file=f)
 
@@ -1291,6 +1296,11 @@ class SbyTask(SbyConfig):
                             if not prop.type.assume_like
                         ])
                     self.warn_unchecked()
+                    if self.check_clocks:
+                        import sby_clocks
+                        problem = sby_clocks.problem(modeldir / "design_clocks.json")
+                        if problem:
+                            self.error(problem)
 
             def instance_hierarchy_error_callback(retcode):
                 self.precise_prop_status = False
@@ -1573,6 +1583,8 @@ class SbyTask(SbyConfig):
 
         self.handle_str_option("make_model", None)
         self.handle_bool_option("skip_prep", False)
+        # without a value of multiclock, make sure that a single clock is enough
+        self.check_clocks = "multiclock" not in self.options and not self.opt_skip_prep
 
         self.handle_bool_option("assume_early", True)
 

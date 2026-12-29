@@ -464,7 +464,7 @@ def value_report(a, job, v, env, res):
         res['bits_not_examined'] = len(sig) - most
         sig = sig[:most]
     d.remove('assert', 'cover', 'live', 'fair')
-    multi = {'multiclock': 'on'} if opts.get('multiclock') == 'on' else {}
+    multi = {'multiclock': opts['multiclock']} if 'multiclock' in opts else {}
     free, mem = d.free_starts()
     todo = [(i, val) for i in range(len(sig)) for val in '01']
     state, steps = {}, {}

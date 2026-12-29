@@ -264,7 +264,7 @@ def check_assertions(a, job, v, env, res):
     d, opts, _, info = analysis.load(a, job, v, env)
     folders, att = info.pop('_src'), info['attention']
     depth = core.number(a, 'depth', 20, 2, 100000)
-    multi = {'multiclock': 'on'} if opts.get('multiclock') == 'on' else {}
+    multi = {'multiclock': opts['multiclock']} if 'multiclock' in opts else {}
     path = lambda n: os.path.join(job.dir, n)
     net = Net(d)
     res.update(info, depth=depth)
